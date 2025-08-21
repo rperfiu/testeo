@@ -1,0 +1,80 @@
+<mxfile host="app.diagrams.net" agent="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/139.0.0.0 Safari/537.36" version="28.1.0">
+  <diagram name="Página-1" id="Di7eVjZnDCW3_qELp5yU">
+    <mxGraphModel dx="1426" dy="743" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="827" pageHeight="1169" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="MyQnECwdZ3XIcE2Cgk9j-24" value="&lt;font&gt;Red Docker&lt;/font&gt;" style="verticalLabelPosition=bottom;verticalAlign=top;html=1;shape=mxgraph.basic.rect;fillColor2=none;strokeWidth=1;size=20;indent=5;strokeColor=light-dark(#000000,#0000FF);" vertex="1" parent="1">
+          <mxGeometry x="180" y="100" width="740" height="260" as="geometry" />
+        </mxCell>
+        <mxCell id="MyQnECwdZ3XIcE2Cgk9j-12" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;exitX=1;exitY=0.5;exitDx=0;exitDy=0;" edge="1" parent="1" source="MyQnECwdZ3XIcE2Cgk9j-1" target="MyQnECwdZ3XIcE2Cgk9j-11">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="MyQnECwdZ3XIcE2Cgk9j-13" value="Consulta&lt;br&gt;usuario&lt;br&gt;Chatbot" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];" vertex="1" connectable="0" parent="MyQnECwdZ3XIcE2Cgk9j-12">
+          <mxGeometry x="-0.221" y="-1" relative="1" as="geometry">
+            <mxPoint as="offset" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="MyQnECwdZ3XIcE2Cgk9j-1" value="Usuario" style="image;aspect=fixed;perimeter=ellipsePerimeter;html=1;align=center;shadow=0;dashed=0;spacingTop=3;image=img/lib/active_directory/user_accounts.svg;" vertex="1" parent="1">
+          <mxGeometry x="20" y="224.5" width="51.55" height="50" as="geometry" />
+        </mxCell>
+        <mxCell id="MyQnECwdZ3XIcE2Cgk9j-7" value="Docker Ollama&lt;div&gt;Modelo llama 3.1: 8b&lt;/div&gt;" style="verticalLabelPosition=bottom;verticalAlign=top;html=1;shape=mxgraph.basic.polygon;polyCoords=[[0.25,0],[0.75,0],[1,0.25],[1,0.75],[0.75,1],[0.25,1],[0,0.75],[0,0.25]];polyline=0;" vertex="1" parent="1">
+          <mxGeometry x="810" y="195" width="100" height="100" as="geometry" />
+        </mxCell>
+        <mxCell id="MyQnECwdZ3XIcE2Cgk9j-11" value="&lt;div&gt;API&lt;/div&gt;FastAPI" style="verticalLabelPosition=bottom;verticalAlign=top;html=1;shape=mxgraph.basic.polygon;polyCoords=[[0.25,0],[0.75,0],[1,0.25],[1,0.75],[0.75,1],[0.25,1],[0,0.75],[0,0.25]];polyline=0;" vertex="1" parent="1">
+          <mxGeometry x="210" y="190" width="100" height="110" as="geometry" />
+        </mxCell>
+        <mxCell id="MyQnECwdZ3XIcE2Cgk9j-19" value="" style="image;sketch=0;aspect=fixed;html=1;points=[];align=center;fontSize=12;image=img/lib/mscae/Docker.svg;" vertex="1" parent="1">
+          <mxGeometry x="235" y="224.5" width="50" height="41" as="geometry" />
+        </mxCell>
+        <mxCell id="MyQnECwdZ3XIcE2Cgk9j-21" value="" style="image;sketch=0;aspect=fixed;html=1;points=[];align=center;fontSize=12;image=img/lib/mscae/Docker.svg;" vertex="1" parent="1">
+          <mxGeometry x="835" y="224.5" width="50" height="41" as="geometry" />
+        </mxCell>
+        <mxCell id="MyQnECwdZ3XIcE2Cgk9j-25" value="&lt;div&gt;&lt;br&gt;&lt;/div&gt;&lt;div&gt;Redis(&lt;span style=&quot;background-color: transparent; color: light-dark(rgb(0, 0, 0), rgb(255, 255, 255));&quot;&gt;Cola + histórico&lt;/span&gt;&lt;span style=&quot;background-color: transparent; color: light-dark(rgb(0, 0, 0), rgb(255, 255, 255));&quot;&gt;)&lt;/span&gt;&lt;/div&gt;" style="verticalLabelPosition=bottom;verticalAlign=top;html=1;shape=mxgraph.basic.polygon;polyCoords=[[0.25,0],[0.75,0],[1,0.25],[1,0.75],[0.75,1],[0.25,1],[0,0.75],[0,0.25]];polyline=0;" vertex="1" parent="1">
+          <mxGeometry x="510" y="190" width="100" height="110" as="geometry" />
+        </mxCell>
+        <mxCell id="MyQnECwdZ3XIcE2Cgk9j-26" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;entryX=-0.01;entryY=0.445;entryDx=0;entryDy=0;entryPerimeter=0;" edge="1" parent="1" source="MyQnECwdZ3XIcE2Cgk9j-11" target="MyQnECwdZ3XIcE2Cgk9j-25">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="MyQnECwdZ3XIcE2Cgk9j-27" value="Almacenamiento en Redis&lt;br&gt;a modo de cola y&lt;div&gt;&lt;span style=&quot;background-color: light-dark(#ffffff, var(--ge-dark-color, #121212)); color: light-dark(rgb(0, 0, 0), rgb(255, 255, 255));&quot;&gt;la conversación&lt;/span&gt;&lt;div&gt;con caducidad&lt;/div&gt;&lt;/div&gt;" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];" vertex="1" connectable="0" parent="MyQnECwdZ3XIcE2Cgk9j-26">
+          <mxGeometry x="-0.0714" y="4" relative="1" as="geometry">
+            <mxPoint as="offset" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="MyQnECwdZ3XIcE2Cgk9j-28" value="" style="image;sketch=0;aspect=fixed;html=1;points=[];align=center;fontSize=12;image=img/lib/mscae/Docker.svg;" vertex="1" parent="1">
+          <mxGeometry x="535" y="224.5" width="50" height="41" as="geometry" />
+        </mxCell>
+        <mxCell id="MyQnECwdZ3XIcE2Cgk9j-29" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;" edge="1" parent="1" source="MyQnECwdZ3XIcE2Cgk9j-25" target="MyQnECwdZ3XIcE2Cgk9j-7">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="808" y="245" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="MyQnECwdZ3XIcE2Cgk9j-30" value="Llamada del worker&lt;div&gt;&amp;nbsp;al modelo&lt;/div&gt;" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];" vertex="1" connectable="0" parent="MyQnECwdZ3XIcE2Cgk9j-29">
+          <mxGeometry x="-0.1014" y="2" relative="1" as="geometry">
+            <mxPoint as="offset" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="MyQnECwdZ3XIcE2Cgk9j-33" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;entryX=0.5;entryY=0;entryDx=0;entryDy=0;entryPerimeter=0;strokeColor=light-dark(#000000,#46FF4C);" edge="1" parent="1" source="MyQnECwdZ3XIcE2Cgk9j-7" target="MyQnECwdZ3XIcE2Cgk9j-11">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="860" y="130" />
+              <mxPoint x="260" y="130" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="MyQnECwdZ3XIcE2Cgk9j-36" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;entryX=0.5;entryY=0;entryDx=0;entryDy=0;exitX=0.12;exitY=0.136;exitDx=0;exitDy=0;exitPerimeter=0;strokeColor=light-dark(#000000,#66FF1A);" edge="1" parent="1" source="MyQnECwdZ3XIcE2Cgk9j-11" target="MyQnECwdZ3XIcE2Cgk9j-1">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="46" y="205" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="MyQnECwdZ3XIcE2Cgk9j-37" value="Respuesta del modelo" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];" vertex="1" connectable="0" parent="MyQnECwdZ3XIcE2Cgk9j-36">
+          <mxGeometry x="-0.0393" y="-1" relative="1" as="geometry">
+            <mxPoint as="offset" />
+          </mxGeometry>
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>
