@@ -1,0 +1,12 @@
+[
+    {"prompt": "Hola, ¿cómo estás?"},
+    {"prompt": "¿Cuál es tu nombre?"},
+    {"prompt": "¿Qué te gusta hacer en tu tiempo libre?"},
+    {"prompt": "¿Cuál es tu comida favorita?"},
+    {"prompt": "¿Tienes alguna mascota?"},
+    {"prompt": "¿Qué tipo de música te gusta?"},
+    {"prompt": "¿Cuál es tu película favorita?"},
+    {"prompt": "¿Qué libro estás leyendo actualmente?"},
+    {"prompt": "¿Tienes algún pasatiempo interesante?"},
+    {"prompt": "¿Cuál es tu lugar favorito para viajar?"}
+]
