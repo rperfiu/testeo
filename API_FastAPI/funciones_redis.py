@@ -1,13 +1,29 @@
 import json
-import asyncio
+from typing import Any, Dict
 
-async def insercion_modicificacion_redis(client_redis,session_id,consulta_formateada, respuesta):
 
-    # Se guarda la consulta, sea nueva o parte de una conversacion existente                                    
-    await client_redis.rpush(f"session:{session_id}:chat", json.dumps(consulta_formateada))
-    # Guardado de la respuesta del modelo
-    await client_redis.rpush(f"session:{session_id}:chat", json.dumps(respuesta["message"]))
-    # Limitacion a 15 ultimos mensajes
-    await client_redis.ltrim(f"session:{session_id}:chat", -15, -1)
-    # Expira en 15 minutos, pero cada vez que el usuario escriba de nuevo se resetea.
-    await client_redis.expire(f"session:{session_id}:chat", 900)  
+async def insercion_modicificacion_redis(
+    client_redis,
+    session_id: str,
+    consulta_formateada: Dict[str, Any],
+    respuesta: Dict[str, Any],
+) -> None:
+    """Inserta el turno user/assistant en Redis y mantiene una ventana reciente.
+
+    - Lista en `session:{session_id}:chat` con elementos JSON serializados.
+    - Guarda el mensaje del usuario y la respuesta del asistente.
+    - Recorta a los últimos 15 elementos y renueva expiración.
+    """
+
+    key = f"session:{session_id}:chat"
+
+    # Guardar turno del usuario
+    await client_redis.rpush(key, json.dumps(consulta_formateada))
+    # Guardar turno del asistente (estructura devuelta por Ollama en respuesta["message"]) 
+    await client_redis.rpush(key, json.dumps(respuesta["message"]))
+
+    # Ventana deslizante: últimos 15 elementos (7 pares + 1). Ajustable según necesidad
+    await client_redis.ltrim(key, -15, -1)
+
+    # TTL: 15 minutos (se renueva en cada interacción)
+    await client_redis.expire(key, 900)

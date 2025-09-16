@@ -4,8 +4,10 @@ from locust import HttpUser, task, between, tag
 
 
 QUERIES = [
-    "¿Dónde se encuentran los hornos de cal de La Oliva?",
-    "¿Qué importancia histórica tienen los molinos de Villaverde y cómo llegar?",
+    "Hola amigo!",
+    "Estoy interesado en los hornos de cal de la Oliva"
+    "¿Cual es su ubicacion?",
+    "",
     "¿Cuáles son los mejores miradores cerca del Malpaís de La Arena?",
     "¿Cuantos pueblos tiene el municipio de la oliva?"
 ]
