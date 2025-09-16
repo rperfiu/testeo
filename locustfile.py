@@ -6,11 +6,13 @@ from locust import HttpUser, task, between, tag
 QUERIES = [
     "¿Dónde se encuentran los hornos de cal de La Oliva?",
     "¿Qué importancia histórica tienen los molinos de Villaverde y cómo llegar?",
-    "¿Cuáles son los mejores miradores cerca del Malpaís de La Arena?"
+    "¿Cuáles son los mejores miradores cerca del Malpaís de La Arena?",
+    "¿Cuantos pueblos tiene el municipio de la oliva?"
 ]
 
 
 class ApiUser(HttpUser):
+    host = "http://127.0.0.1:8000"
     # Tiempo de espera entre acciones para simular think-time de usuario
     wait_time = between(0.5, 2.0)
 
@@ -30,10 +32,10 @@ class ApiUser(HttpUser):
         # Nota: el endpoint limita la concurrencia con un semáforo global (1)
         # por lo que las peticiones se encolarán bajo alta carga.
         self.client.post(
-            "/semaphore",
+            "/olviaAI_STREAM_es",
             json=payload,
-            name="POST /semaphore",
+            name="POST /olviaAI_STREAM_es",
             headers={"Content-Type": "application/json"},
-            timeout=120,
+            timeout=1000,
         )
 
