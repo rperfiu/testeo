@@ -2,3 +2,5 @@ fastapi
 uvicorn
 requests
 redis
+fastembed
+qdrant_client
