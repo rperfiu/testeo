@@ -1,12 +1,14 @@
 import gradio as gr
 import requests
 import json
+import uuid
 
+SESSION_ID = str(uuid.uuid4()) 
 ENDPOINT = "http://localhost:8000/olviaAI_STREAM_es"
 
 def chatbot(message, history):
     try:
-        with requests.post(ENDPOINT, json={"consulta": message}, stream=True) as response:
+        with requests.post(ENDPOINT, json={"consulta": message, "session_id": SESSION_ID}, stream=True) as response:
             response.raise_for_status()
 
             full_reply = ""
