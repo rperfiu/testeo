@@ -49,9 +49,12 @@ dense_embedding_model = TextEmbedding(model_name=encoder_name)
 modelo_ollama = "olivIA:latest"
 # Cliente redis
 r = aioredis.Redis(host= REDIS_HOST, port= REDIS_PORT, db=0)
+
 # Extraccion de datos del Geojson en donde encontramos las fichas.
-with open('./inventario_web.geojson', 'r', encoding='utf-8') as f:
-    geojson_data = json.load(f)
+#with open('./inventario_web.geojson', 'r', encoding='utf-8') as f:
+    #geojson_data = json.load(f)
+# Insercion de datos de excel al geojson para enriquecimiento de este.    
+geojson_data = excel_to_geojson('./\Datos_Chatbot_La_Oliva.xlsx','./inventario_web.geojson')
 
 # Iniciar los modelos al arrancar la API
 @asynccontextmanager
@@ -85,7 +88,7 @@ async def lifespan(app: FastAPI):
                                      dense_embedding_model)
     
     print('📥 Insertando datos en Elastic Search')
-    await insercion_datos_ElasticS(ELASTIC_client, "la_oliva", geojson_data)
+    await insercion_datos_ElasticS(ELASTIC_client, geojson_data,idioma='ESP')
     
     # 🔑 Aquí FastAPI arranca de verdad
     yield
@@ -100,94 +103,6 @@ semaphore = asyncio.Semaphore(1)  # Permite solo 1 tareas concurrente para que O
 @app.get("/health") # ENDPOINT PARA VERIFICAR QUE LA APP FUNCIONA
 def health():
     return {"ok": True}
-
-# Endpoint idioma --> ES
-@app.post("/olviaAI_es")
-async def limited_endpoint_post(request: Request):
-    # Extraccion de la consulta del usuario
-    try:
-        data = await request.json()
-    except:
-        return JSONResponse(
-            status_code=400,
-            content={"error": "El body no es un JSON válido"}
-        )
-    
-    consulta = data.get("consulta")
-    if not consulta:
-        return JSONResponse(
-            status_code=400,
-            content={"error": "Falta el campo 'consulta' en el JSON"}
-        )
-    
-    try:
-        # Extraccion del sesion del usuario
-        session_id = request.cookies.get("session_id")
-    except:
-        return JSONResponse(status_code=400, content={"error": "No existe session_id en la cookie"})
-    
-    
-    print(f"Consulta recibida: {consulta}")
-    
-    # Ejecucion controlada por el semaphore
-    async with semaphore:
-        try: 
-            consulta_formateada = {"role": "user", "content": consulta}
-            # Embedding de la consulta
-            consulta_embedded = list(dense_embedding_model.embed(consulta))[0]
-            
-        except Exception as e:
-            print(f'Error en la generacion de embeddings : {e}')
-            return JSONResponse(status_code=400, content={"error": f"Problema en la generacion de embeddings --{e}"})
-        
-        try:
-            consulta_hits = QDRANT_client.query_points(
-                    collection_name="LA_OLIVA",
-                    using="texto_es",
-                    query=consulta_embedded,
-                    with_payload=True,
-                    limit=1
-                )
-        except Exception as e:
-            print(f'Error en la consulta a Qdrant : {e}')
-            return JSONResponse(status_code=400, content={"error": f"Problema en la consulta a Qdrant --{e}"})
-
-        if consulta_hits.points[0].score < UMBRAL_SIMILITUD:
-            # Sin resultados → fallback directo
-            mensaje_fallback = "No encontré resultados en la base de datos. ¿Podrías especificar un poco más tu pregunta?"
-            fallback_formateado = fallback_formateado = {"message": {
-                                                                "role": "assistant",
-                                                                "content": mensaje_fallback
-                                                                }}
-            await insercion_modicificacion_redis(r, session_id, consulta_formateada, fallback_formateado)
-            return JSONResponse(content={"message": mensaje_fallback})
-            
-        punto = consulta_hits.points[0]
-        contexto_recuperado = format_context(punto.payload)
-        
-        try:
-            # Recuperacion conversacion de chat
-            conversacion = await r.lrange(f"session:{session_id}:chat", -2,-1)
-            conversacion = [json.loads(m.decode("utf-8")) for m in conversacion]
-        except Exception as e:
-            print(f'Error en la recuperacion de la conversacion : {e}')
-            return JSONResponse(status_code=400, content={"error": f"Problema en la recuperacion de la conversacion --{e}"})
-        
-        # Llamada al modelo
-        respuesta = await run_in_threadpool(olivai_response,
-                                            OLLAMA_HOST,
-                                            OLLAMA_PORT,
-                                            modelo_ollama,
-                                            consulta,
-                                            contexto_recuperado,
-                                            conversacion)       
-        # ------ REDIS
-        await insercion_modicificacion_redis(r,
-                                       session_id,
-                                       consulta_formateada,
-                                       respuesta)
-
-        return JSONResponse(content={"message": respuesta["message"]["content"]})
 
 # Endpoint en stream idioma --> ES
 @app.post("/olviaAI_STREAM_es")
