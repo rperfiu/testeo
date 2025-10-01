@@ -23,6 +23,7 @@ services:
       - ELASTICSEARCH_PORT=9200
     volumes:
       - ./hf_cache:/root/.cache/huggingface
+      - ./consultas_data:/app/consultas_data
 
   redis:
     image: redis:latest

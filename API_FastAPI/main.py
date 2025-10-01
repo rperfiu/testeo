@@ -17,6 +17,8 @@ from fastembed import TextEmbedding
 from funciones_ollama import *
 from funciones_qdrant import *
 from funciones_redis import *
+from funciones_elasticsearch import *
+from funciones_datos import *
 
 # Variables de entorno para facilitar la comunicacion entre contenedores (Declarados en el docker-compose.yaml)
 OLLAMA_HOST = os.getenv("OLLAMA_HOST", "ollama")
@@ -28,10 +30,17 @@ REDIS_PORT = int(os.getenv("REDIS_PORT"))
 QDRANT_HOST = os.getenv("QDRANT_HOST", "qdrant")
 QDRANT_PORT = int(os.getenv("QDRANT_PORT"))
 
+ES_HOST = os.getenv("ELASTICSEARCH_HOST", "elasticsearch")
+ES_PORT = int(os.getenv("ELASTICSEARCH_PORT"))
+
 # Cliente Qdrant
 QDRANT_client = QdrantClient(url="http://qdrant:6333")
+ELASTIC_client = AsyncElasticsearch("http://elasticsearch:9200")
 
-UMBRAL_SIMILITUD = 0.6
+# Parquet Logging
+
+
+UMBRAL_SIMILITUD = 0.5
 
 # Modelo embedder usado
 encoder_name = "sentence-transformers/all-MiniLM-L6-v2"
@@ -75,6 +84,9 @@ async def lifespan(app: FastAPI):
     await ficha_actualizada_LA_OLIVA(QDRANT_client,
                                      dense_embedding_model)
     
+    print('📥 Insertando datos en Elastic Search')
+    await insercion_datos_ElasticS(ELASTIC_client, "la_oliva", geojson_data)
+    
     # 🔑 Aquí FastAPI arranca de verdad
     yield
 
@@ -85,7 +97,7 @@ async def lifespan(app: FastAPI):
 app = FastAPI(lifespan=lifespan)
 semaphore = asyncio.Semaphore(1)  # Permite solo 1 tareas concurrente para que Ollama no se sature
 
-@app.get("/health")
+@app.get("/health") # ENDPOINT PARA VERIFICAR QUE LA APP FUNCIONA
 def health():
     return {"ok": True}
 
@@ -177,87 +189,90 @@ async def limited_endpoint_post(request: Request):
 
         return JSONResponse(content={"message": respuesta["message"]["content"]})
 
-# Endpoint en stream idioma --> ES 
+# Endpoint en stream idioma --> ES
 @app.post("/olviaAI_STREAM_es")
 async def olviaAI_stream_es(request: Request):
+
     try:
         data = await request.json()
     except:
         return JSONResponse(status_code=400,content={"error": "El body no es un JSON válido"})
     
+    # Verificacion de que el body del JSON posee consulta
     consulta = data.get("consulta")
     if not consulta:
         return JSONResponse(
             status_code=400,
             content={"error": "Falta el campo 'consulta' en el JSON"}
         )
-    # session_id de la cookie
+    
+    # session_id 
     try:
-        session_id = request.cookies.get("session_id")
+        # Recuperar session_id de la cookie (o generar uno si no existe)
+        #cookie_session = request.cookies.get("session_id") or str(uuid.uuid4())
+        user_id = data.get("user_id", "anonimo")
+        # Crear session_id combinado
+        session_id = f"{user_id}"
     except:
         return JSONResponse(status_code=400, content={"error": "No existe session_id en la cookie"})    
+    
     # Embedding consulta
     try: 
+        # Se formatea para el formato que acepta ollama para los messages (contexto de conversacion)
         consulta_formateada = {"role": "user", "content": consulta}
         consulta_embedded = list(dense_embedding_model.embed(consulta))[0]
-            
+
     except Exception as e:
         print(f'Error en la generacion de embeddings : {e}')
         return JSONResponse(status_code=400, content={"error": f"Problema en la generacion de embeddings --{e}"})
+    
     try:
-        # Se obtiene la similitud mas alta usando el titulo y la descripcion
-        # Solo se trae 1 elemento
-        consulta_hit, score = await buscar_contexto_ES(consulta_embedded,
-                           QDRANT_client)
+        consulta_hit = await buscar_contexto_ESP(query_embedding=consulta_embedded,
+                                         qdrant_client=QDRANT_client,
+                                         redis_client=r,
+                                         session_id=session_id,
+                                         consulta=consulta,
+                                         Elastic_client=ELASTIC_client)
     except Exception as e:
-        print(f'Error en la consulta a Qdrant : {e}')
+        print(f'Error en la consulta a Qdrant MAIN : {e}')
         return JSONResponse(status_code=400, content={"error": f"Problema en la consulta a Qdrant --{e}"})
     
-    #if consulta_hits.points[0].score < UMBRAL_SIMILITUD:
-    if score < UMBRAL_SIMILITUD:
-        RAG_behaviour = 'Conversacional'
-        print(score,RAG_behaviour,consulta_hit['titulo'])
-        #print('\n')
-        #print(consulta_hit['titulo'])
-        #print(consulta_hit['descripcion'])
-    else:
-        RAG_behaviour = 'Retrieval'
-        print(score,RAG_behaviour,consulta_hit['titulo'])
-        #print('\n')
-        #print(consulta_hit['titulo'])
-        #print(consulta_hit['descripcion'])
-    
-    contexto_recuperado = consulta_hit
+    try:
+        logging_consultas('./consultas_data/log_consultas.parquet',consulta, consulta_hit['score'], consulta_hit['RAG_behaviour'])
+    except Exception as e:
+        print(f'Error en el logging de consultas : {e}')
+        return JSONResponse(status_code=400, content={"error": f"Problema en el logging de consultas --{e}"})
 
     try:
-        # Recuperacion conversacion de chat ---- 2 interacciones unicamente
-        conversacion = await r.lrange(f"session:{session_id}:chat", -2,-1) # EXPLORAR LA IDEA DE INCREMENTAR EN 2 MAS LAS INTERACCCIONES.
+        # Recuperacion conversacion de chat ---- 4 interacciones unicamente
+        conversacion = await r.lrange(f"session:{session_id}:chat", -4,-1) # EXPLORAR LA IDEA DE INCREMENTAR EN 2 MAS LAS INTERACCCIONES.
         conversacion = [json.loads(m.decode("utf-8")) for m in conversacion]
 
     except Exception as e:
         print(f'Error en la recuperacion de la conversacion : {e}')
         return JSONResponse(status_code=400, content={"error": f"Problema en la recuperacion de la conversacion --{e}"})
-
+    
     # Generador que produce solo el contenido
     async def event_generator():
         # Buffer para guardar el mensaje en stream
         buffer = {"role": "assistant", "content": ""}
         async with semaphore:
             async for chunk in olivai_response_stream(
-                OLLAMA_HOST,
-                OLLAMA_PORT,
-                modelo_ollama,
-                consulta,
-                contexto_recuperado,
-                conversacion,
-                RAG_behaviour
+                OLLAMA_HOST=OLLAMA_HOST,
+                OLLAMA_PORT=OLLAMA_PORT,
+                modelo_ollama=modelo_ollama,
+                consulta=consulta,
+                contexto_recuperado=consulta_hit,
+                conversacion=conversacion,
+                session_id=session_id,
+                client_redis=r
             ):
                 content = chunk.get("message", {}).get("content", "")
                 buffer["content"] += content
                 yield json.dumps(chunk) + "\n"
 
         # Insercion del buffer formateado como la respuesta del modelo       
-        await insercion_modicificacion_redis(r, session_id, consulta_formateada, {"message": buffer})
+        await insercion_conversacion_redis(r, session_id, consulta_formateada, {"message": buffer})
 
     return StreamingResponse(event_generator(), media_type="application/json")
 
