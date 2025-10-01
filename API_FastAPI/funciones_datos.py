@@ -86,7 +86,7 @@ def excel_to_geojson(path_excel: str, path_geojson: str):
             # Insercion resumen_informativo
             element['properties']['resumen_informativo'] = arquitectura.loc[arquitectura['nombre'] == element['properties']['denominacion'], 'resumen_informativo'].iloc[0]
             # Insercion coste_entrada
-            element['properties']['precio_entrada'] = arquitectura.loc[arquitectura['nombre'] == element['properties']['denominacion'], 'coste_entrada'].iloc[0]
+            element['properties']['precio_entrada'] = arquitectura.loc[arquitectura['nombre'] == element['properties']['denominacion'], 'precio_entrada'].iloc[0]
             # Insercion horario_apertura
             element['properties']['horario_apertura'] = arquitectura.loc[arquitectura['nombre'] == element['properties']['denominacion'], 'horario_apertura'].iloc[0]
             # Insercion horario_cierre
@@ -107,7 +107,7 @@ def excel_to_geojson(path_excel: str, path_geojson: str):
             # Insercion origen_geologico
             element['properties']['origen_geologico'] = parajes.loc[parajes['nombre'] == element['properties']['denominacion'], 'origen_geologico'].iloc[0]
             # Insercion coste_entrada
-            element['properties']['precio_entrada'] = parajes.loc[parajes['nombre'] == element['properties']['denominacion'], 'coste_entrada'].iloc[0]
+            element['properties']['precio_entrada'] = parajes.loc[parajes['nombre'] == element['properties']['denominacion'], 'precio_entrada'].iloc[0]
             # Insercion baños
             element['properties']['baños'] = parajes.loc[parajes['nombre'] == element['properties']['denominacion'], 'baños'].iloc[0]
             # Insercion parking
