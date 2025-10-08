@@ -47,50 +47,30 @@ async def insert_qdrant_data(client, dense_embedding_model, geojson_data: dict, 
 
 async def consulta_qdrant_embedding(qdrant_client: QdrantClient, query_embedding, nombre_coleccion="LA_OLIVA_esp"):
     
-    score = 0.0
-    top1 = None
+    candidato_score = 0.0
+    candidato = None
 
-    # ---- Busqueda en QDrant: descripcion
-    try:
-        res_desc = qdrant_client.query_points(
+    embedding_fields = ['historia', 'oferta_gastronomica', 'origen_geologico', 'resumen_informativo', 'titulo']
+
+    resultados = []
+    for field in embedding_fields:
+
+        resultado_consulta = await qdrant_client.query_points(
             collection_name=nombre_coleccion,
             query=query_embedding,
-            using="texto_es",
+            using=field,
             with_payload=True,
             limit=3
         )
-    except Exception as e:
-        raise Exception(f"[Qdrant descripcion] Error en consulta: {e}")
+        if resultado_consulta and resultado_consulta.points:
+                resultados.extend(resultado_consulta.points)
 
-    # ---- Busqueda en QDrant: titulo
-    try:
-        res_titulo = qdrant_client.query_points(
-            collection_name=nombre_coleccion,
-            query=query_embedding,
-            using="texto_en",
-            with_payload=True,
-            limit=3
-        )
-    except Exception as e:
-        raise Exception(f"[Qdrant titulo] Error en consulta: {e}")
+    # Luego puedes quedarte con el mejor resultado:
+    top_resultado = sorted(resultados, key=lambda p: p.score, reverse=True)
+    candidato = top_resultado[0]
+    candidato_score = candidato.score
 
-    # ---- Obtencion de candidatos
-    try:
-        candidatos = []
-        if res_desc and res_desc.points:
-            candidatos += res_desc.points
-        if res_titulo and res_titulo.points:
-            candidatos += res_titulo.points
-
-        if candidatos:
-            candidatos = sorted(candidatos, key=lambda p: p.score, reverse=True)
-            top1 = candidatos[0]
-            score = top1.score
-        
-    except Exception as e:
-        raise Exception(f"[Qdrant candidatos] Error al procesar resultados: {e}")
-
-    return top1, score
+    return candidato, candidato_score
 
 async def buscar_contexto_ESP(query_embedding, qdrant_client, redis_client, session_id, consulta, Elastic_client) -> dict:
 
