@@ -1,14 +1,26 @@
 import pandas as pd
 import json
 import os
+import uuid
+import numpy as np
+import math
+
+from qdrant_client import  models
+
+from fastembed import TextEmbedding
+
+from funciones_qdrant import *
+
+
 
 def excel_to_geojson(path_excel: str, path_geojson: str):
     """
     Funcion que extrae los datos de un excel y los inserta en un geojson
     """
     # Extraccion de datos del Geojson en donde encontramos las fichas.
-    with open(path_geojson, 'r', encoding='utf-8') as f:
-        geojson_data = json.load(f)
+    if os.path.exists(path_geojson):
+        with open(path_geojson, 'r', encoding='utf-8') as f:
+            geojson_data =  json.load(f)
 
     # Extraccion de datos por paginas del excel
     pueblos = pd.read_excel(path_excel, sheet_name='Pueblos')
@@ -123,6 +135,89 @@ def excel_to_geojson(path_excel: str, path_geojson: str):
     
     return geojson_data
 
+def prepare_bulk_qdrant_elastic(geojson: dict, db: str, dense_embedding_model:TextEmbedding=None, idioma: str = 'esp', index_name: str = 'la_oliva'):
+
+    if idioma in ("esp", "ing"):
+        index_name = f"{index_name}_{idioma}"
+    else:
+        raise ValueError("Idioma incorrecto en insercion_datos_ElasticS: usa 'esp' o 'ing'")
+
+    qdrant_points = []
+    elastic_actions = []
+
+    for feature in geojson['features']:
+        props = feature['properties']
+        try:
+            # ----- Construcción del payload -----
+            payload = dict(
+                globalid=props.get('globalid', '').replace('{', '').replace('}', ''),
+                categoria=props.get('categoria'),
+                titulo=props.get('denominacion'),
+                enlace_maps=props.get('enlace_maps', 'Sin enlace'),
+                resumen_informativo=props.get('resumen_informativo'),
+                historia=props.get('historia'),
+                keywords=props.get('keywords'),
+                parking=props.get('parking'),
+                descripcion_parking=props.get('descripcion_parking'),
+                precio_entrada=float(props.get('precio_entrada', 0)),
+                baños=props.get('baños'),
+                oferta_gastronomica=props.get('oferta_gastronomica'),
+                recomendaciones=props.get('recomendaciones'),
+                duchas=props.get('duchas'),
+                restauracion_en_la_playa=props.get('restauracion_en_la_playa'),
+                accesible_minusvalidos=props.get('accesible_minusvalidos'),
+                playa_piedra=props.get('playa_piedra'),
+                peligrosidad_playa=props.get('peligrosidad_playa'),
+                web=props.get('web'),
+                mes=props.get('mes'),
+                origen_geologico=props.get('origen_geologico'),
+                oficina_de_informacion=props.get('oficina_de_informacion'),
+                restauracion_dentro_del_paraje=props.get('restauracion_dentro_del_paraje'),
+                horario_apertura=props.get('horario_apertura'),
+                horario_cierre=props.get('horario_cierre'),
+
+                playas_lst=list(props.get('playas_lst') or []),
+                eventos_lst=list(props.get('eventos_lst') or []),
+                arquitectura_lst=list(props.get('arquitectura_lst') or []),
+                parajes_lst=list(props.get('parajes_lst') or [])
+            )
+            payload = payload = {
+                                    k: (None if isinstance(v, float) and math.isnan(v) else v)
+                                    for k, v in payload.items()
+                                }
+
+        except Exception as e:
+            raise RuntimeError(f"Error en la generacion del payload {props.get('denominacion')}: {e}")
+
+        if db == 'qdrant':
+            try:
+                vectors = {}
+                for campo in ["titulo", "resumen_informativo", "historia", "oferta_gastronomica", "origen_geologico"]:
+                    if payload.get(campo):
+                        vectors[campo] = list(dense_embedding_model.embed(str(payload[campo])))[0]
+            except Exception as e:
+                raise RuntimeError(f"Error en la generacion de embeddings {props.get('denominacion')}: {e}")
+
+            qdrant_points.append(
+                models.PointStruct(
+                    id=str(payload["globalid"]),
+                    payload=payload,
+                    vector=vectors
+                )
+            )
+
+        elif db == 'elastic':
+            elastic_actions.append({
+                "_index": index_name,
+                "_id": str(payload["globalid"]),
+                "_source": payload
+            })
+
+        else:
+            raise ValueError("db incorrecto: usa 'qdrant' o 'elastic'")
+
+    return qdrant_points, elastic_actions
+
 def logging_consultas(file_path: str, consulta, similitud_coseno: float, RAG_behaviour: str):
 
     # Crear carpeta si no existe
@@ -148,3 +243,58 @@ def logging_consultas(file_path: str, consulta, similitud_coseno: float, RAG_beh
         df_all = pd.concat([df_old, df_new], ignore_index=True)
         # Guardar sobrescribiendo (se mantiene todo el histórico)
         df_all.to_parquet(file_path, engine="pyarrow", index=False)
+
+async def ficha_municipio_la_oliva(datos_generales_la_oliva:dict ,idioma:str = 'esp'):
+
+
+    resumen_informativo = f"""
+                        La Oliva es un municipio situado en el norte de Fuerteventura, provincia de Las Palmas, Canarias, y es el segundo más extenso de la isla, con 356 km² y unos 28,000 habitantes.
+                        Incluye poblaciones como Corralejo, El Cotillo y la Isla de Lobos, contando con parajes naturales destacados como el Parque Natural de las Dunas de Corralejo y la Montaña de Tindaya.
+                        Su economía tradicional se basó en la agricultura y ganadería, aunque hoy predominan el turismo y la restauración. 
+                        Fue capital insular entre 1834 y 1860 y conserva patrimonio como la Casa de los Coroneles.
+
+                        Dentro del municipio se han identificado y clasificado como “siete maravillas” distintas categorías que destacan por su relevancia 
+                        cultural, histórica y natural:
+
+                        - Arquitectura: La Oliva conserva {len(datos_generales_la_oliva['arq'])} elementos arquitectónicos.
+
+                        - Eventos: El municipio celebra {len(datos_generales_la_oliva['evento'])} eventos.
+
+                        - Paisajes Naturales: El patrimonio medioambiental de La Oliva incluye {len(datos_generales_la_oliva['natural'])} enclaves.
+
+                        - Playas: La costa del municipio cuenta con {len(datos_generales_la_oliva['playa'])} playas.
+
+                        - Pueblos: En el término municipal se localizan {len(datos_generales_la_oliva['pueblo'])} pueblos .
+
+                        - Alojamientos: La oferta turística incluye {len(datos_generales_la_oliva['alo'])} alojamientos.
+
+                        """
+    
+    
+    historia = """
+    La Oliva surgió tras la conquista de Fuerteventura en 1405, siendo inicialmente un asentamiento agrícola vinculado a los acebuches (olivos silvestres).
+    En el siglo XVIII alcanzó importancia militar y política con la llegada de los Coroneles, que fijaron su residencia en la Casa de los Coroneles.
+    Fue capital insular de 1834 a 1860, perdiendo luego protagonismo frente a Puerto de Cabras por la caída del sistema señorial y la emigración.
+    """
+
+    oferta_gastronomica = """La oferta gastronómica de La Oliva destaca por platos tradicionales como la carne de cabra, el pescado local (vieja, cherne, corvina) y mariscos frescos.
+    Se acompaña de papas arrugadas con mojo y queso majorero, símbolo de la isla."""
+
+    recomendaciones = """
+    Para una visita a La Oliva, se recomienda empezar por el casco histórico, visitando la Casa de los Coroneles y la Iglesia de Nuestra Señora de la Candelaria,
+    claves para conocer la historia local. No hay que perderse el Museo del Grano en la Casa de la Cilla y el Centro de Arte Canario.
+    Excursiones al Parque Natural de las Dunas de Corralejo y la Montaña Tindaya ofrecen contacto con la naturaleza. 
+    En El Cotillo, sus playas y el mercado artesanal del atardecer son imperdibles. Además, la gastronomía local se vive en sus restaurantes con platos típicos y eventos gastronómicos anuales."""
+
+    ficha_LA_OLIVA = {
+            "categoria": "Municipio",
+            "titulo": "Municipio de La Oliva",
+            "resumen_informativo" : resumen_informativo,
+            "historia" : historia,
+            "oferta_gastronomica" : oferta_gastronomica,
+            "recomendaciones" : recomendaciones,
+            "enlace_maps": "https://www.google.com/maps/place/La+Oliva,+Las+Palmas/@28.6098745,-13.9510586,11z",
+            "globalid" : str(uuid.uuid4())
+            }
+    
+    return ficha_LA_OLIVA
