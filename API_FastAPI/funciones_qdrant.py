@@ -1,6 +1,7 @@
 from qdrant_client import QdrantClient, models
 import uuid
 import json
+import pandas as pd
 
 from funciones_elasticsearch import *
 from funciones_datos import *
@@ -8,19 +9,19 @@ from funciones_datos import *
 QDRANT_client = QdrantClient(url="http://localhost:6333")
 
 
-async def insert_qdrant_data(client, dense_embedding_model,geojson_data: dict, idioma: str = "ESP"):
+async def insert_qdrant_data(client, dense_embedding_model, geojson_data: dict, idioma: str = "esp", nombre_coleccion: str = 'LA_OLIVA'):
     
-    if idioma == 'ESP':
-        nombre_coleccion = 'LA_OLIVA_ESP'
+    if idioma in ("esp", "ing"):
+        nombre_coleccion = f"{nombre_coleccion}_{idioma}"
     else:
-        nombre_coleccion = 'LA_OLIVA_ING'
+        raise ValueError("Idioma incorrecto en insercion_datos_ElasticS: usa 'esp' o 'ing'")
 
-    if client.collection_exists(collection_name=nombre_coleccion):
-        client.delete_collection(collection_name=nombre_coleccion)
+    #if client.collection_exists(collection_name=nombre_coleccion):
+    #    client.delete_collection(collection_name=nombre_coleccion)
 
     dimension = len(list(dense_embedding_model.embed("ejemplo"))[0])
     
-    client.create_collection(
+    client.recreate_collection(
         collection_name= nombre_coleccion,
         vectors_config= {
             "titulo": models.VectorParams(size=dimension,distance=models.Distance.COSINE),
@@ -31,92 +32,20 @@ async def insert_qdrant_data(client, dense_embedding_model,geojson_data: dict, i
 
         },
         )
+    qdrant_points, _ = prepare_bulk_qdrant_elastic(geojson_data,
+                                                   db='qdrant',
+                                                   dense_embedding_model=dense_embedding_model)
 
-    for feature in geojson_data['features']:
-        try:
-            # Diccionario para la extraccion de variables
-            payload = dict(
-                globalid=feature['properties'].get('globalid', '').replace('{', '').replace('}', ''),
-                categoria=feature['properties'].get('categoria'),
-                titulo=feature['properties'].get('denominacion'),
-                enlace_maps=feature['properties'].get('enlace_maps', 'Sin enlace'),
-                resumen_informativo=feature['properties'].get('resumen_informativo'),
-                historia=feature['properties'].get('historia'),
-                keywords=feature['properties'].get('keywords'),
-                parking=feature['properties'].get('parking'),
-                descripcion_parking=feature['properties'].get('descripcion_parking'),
-                precio_entrada=feature['properties'].get('precio_entrada'),
-                baños=feature['properties'].get('baños'),
-                
-                # Exclusivo pueblo
-                oferta_gastronomica=feature['properties'].get('oferta_gastronomica'),
-                recomendaciones=feature['properties'].get('recomendaciones'),
-                
-                # Exclusivo playas
-                duchas=feature['properties'].get('duchas'),
-                restauracion_en_la_playa=feature['properties'].get('restauracion_en_la_playa'),
-                
-                accesible_minusvalidos=feature['properties'].get('accesible_minusvalidos'),
-                playa_piedra=feature['properties'].get('playa_piedra'),
-                peligrosidad_playa=feature['properties'].get('peligrosidad_playa'),
+    # Insercion de datos en batch
+    try:
+        client.upsert( collection_name=nombre_coleccion,
+            points=qdrant_points
+        )
+    except Exception as e:
+        raise RuntimeError(f'Error en la la insercion de datos en Qdrant: {e}')
 
-                # Exclusivo Eventos
-                web=feature['properties'].get('web'),
-                mes=feature['properties'].get('mes'),
 
-                # Exclusivo Paraje Natural
-                origen_geologico=feature['properties'].get('origen_geologico'),
-                oficina_de_informacion=feature['properties'].get('oficina_de_informacion'),
-                restauracion_dentro_del_paraje=feature['properties'].get('restauracion_dentro_del_paraje'),
-                
-                # Exclusivo Arquitectura
-                horario_apertura=feature['properties'].get('horario_apertura'),
-                horario_cierre=feature['properties'].get('horario_cierre'),
-
-                # Listas por tipo
-                playas_lst=feature['properties'].get('playas_lst'),
-                eventos_lst=feature['properties'].get('eventos_lst'),
-                arquitectura_lst=feature['properties'].get('arquitectura_lst'),
-                parajes_lst=feature['properties'].get('parajes_lst')
-            )
-
-            # Diccionario sin None
-            payload = {k: v for k, v in payload.items() if v is not None}
-
-        except Exception as e:
-            raise(f'Error en extraccion de variables {payload['titulo']}: {e}')
-
-        try:
-            # Embedding de la descripccion
-            dense_vector_titulo = list(dense_embedding_model.embed(payload['titulo']))[0]
-            dense_vector_resumen_informativo = list(dense_embedding_model.embed(payload['resumen_informativo']))[0]
-            dense_vector_historia = list(dense_embedding_model.embed(payload['historia']))[0]
-            dense_vector_oferta_gastronomica = list(dense_embedding_model.embed(payload['oferta_gastronomica']))[0]
-            dense_vector_origen_geologico = list(dense_embedding_model.embed(payload['origen_geologico']))[0]
-
-        except Exception as e:
-            raise(f'Error en la generacion de emebeddings {payload['titulo']}: {e}')
-
-        # Insercion de datos
-        try:
-            client.upsert( collection_name=nombre_coleccion,
-                points=[
-                    models.PointStruct(
-                        id=str(payload['globalid']),
-                        payload = payload,
-                        vector={"titulo": dense_vector_titulo,
-                                "resumen_informativo":dense_vector_resumen_informativo,
-                                "historia":dense_vector_historia,
-                                "oferta_gastronomica":dense_vector_oferta_gastronomica,
-                                "origen_geologico":dense_vector_origen_geologico},
-                    ),
-                ],
-            )
-        except Exception as e:
-            raise(f'Error en la insercion de {payload['titulo']}: {e}')
-    print(f"📥 Insertados {len(geojson_data['features'])} puntos en Qdrant")
-
-async def consulta_qdrant_embedding(qdrant_client: QdrantClient, query_embedding, collection_name="LA_OLIVA_ESP"):
+async def consulta_qdrant_embedding(qdrant_client: QdrantClient, query_embedding, nombre_coleccion="LA_OLIVA_esp"):
     
     score = 0.0
     top1 = None
@@ -124,7 +53,7 @@ async def consulta_qdrant_embedding(qdrant_client: QdrantClient, query_embedding
     # ---- Busqueda en QDrant: descripcion
     try:
         res_desc = qdrant_client.query_points(
-            collection_name=collection_name,
+            collection_name=nombre_coleccion,
             query=query_embedding,
             using="texto_es",
             with_payload=True,
@@ -136,7 +65,7 @@ async def consulta_qdrant_embedding(qdrant_client: QdrantClient, query_embedding
     # ---- Busqueda en QDrant: titulo
     try:
         res_titulo = qdrant_client.query_points(
-            collection_name=collection_name,
+            collection_name=nombre_coleccion,
             query=query_embedding,
             using="texto_en",
             with_payload=True,
@@ -282,11 +211,12 @@ async def buscar_contexto_ESP(query_embedding, qdrant_client, redis_client, sess
     except Exception as e:
         raise Exception(f"[Caso 4 sin contexto] Error: {e}")
 
-async def extraer_categorias_y_titulos(client, collection_name="LA_OLIVA_ESP") -> dict:#
+async def extraer_categorias_y_titulos(client, nombre_coleccion="LA_OLIVA_esp") -> dict:
+
     categorias_dict = {}
 
     result, _ = client.scroll(
-        collection_name=collection_name,
+        collection_name=nombre_coleccion,
         with_payload=["categoria", "titulo"],  # Solo traemos estos campos
         with_vectors=False,
         limit=1000
@@ -303,94 +233,35 @@ async def extraer_categorias_y_titulos(client, collection_name="LA_OLIVA_ESP") -
 
     return categorias_dict
 
-async def ficha_actualizada_LA_OLIVA(client, dense_embedding_model)-> dict:
+async def insercion_ficha_la_oliva_Qdrant(client, ficha_la_oliva:dict, nombre_coleccion:str = 'LA_OLIVA_esp')-> dict:
 
-    cat_titulo_dict = await extraer_categorias_y_titulos(client)
-
-    descripcion_es = f"""
-    La Oliva es un municipio situado en el norte de la isla de Fuerteventura, en la provincia de Las Palmas, Canarias, España. 
-    Su territorio se extiende sobre una amplia llanura de suelos fértiles y recibe su nombre por la histórica abundancia de acebuches, 
-    es decir, olivos silvestres, que crecían en la zona.
-
-    Dentro del municipio se han identificado y clasificado como “siete maravillas” distintas categorías que destacan por su relevancia 
-    cultural, histórica y natural:
-
-    - Arquitectura: La Oliva conserva {len(cat_titulo_dict['arq'])} elementos arquitectónicos.
-
-    - Eventos: El municipio celebra {len(cat_titulo_dict['evento'])} eventos.
-
-    - Paisajes Naturales: El patrimonio medioambiental de La Oliva incluye {len(cat_titulo_dict['natural'])} enclaves.
-
-    - Playas: La costa del municipio cuenta con {len(cat_titulo_dict['playa'])} playas.
-
-    - Pueblos: En el término municipal se localizan {len(cat_titulo_dict['pueblo'])} pueblos .
-
-    - Alojamientos: La oferta turística incluye {len(cat_titulo_dict['alo'])} alojamientos.
-    """
-
-    descripcion_en = f"""
-    La Oliva is a municipality located in the north of the island of Fuerteventura, in the province of Las Palmas, Canary Islands, Spain. 
-    Its territory extends over a wide plain of fertile land and owes its name to the historical abundance of wild olive trees, 
-    known locally as "acebuches", that once grew in the area.
-
-    Within the municipality, seven categories—referred to as the “seven wonders” have been identified and classified for their 
-    cultural, historical, and natural significance:
-
-    - Architecture: La Oliva preserves {len(cat_titulo_dict['arq'])} architectural landmarks of notable interest.
-
-    - Events: The municipality hosts {len(cat_titulo_dict['evento'])} events of great cultural and social importance.
-
-    - Natural Landscapes: La Oliva’s environmental heritage includes {len(cat_titulo_dict['natural'])} sites of significant ecological and scenic value.
-
-    - Beaches: The coastline of the municipality features {len(cat_titulo_dict['playa'])} beaches of high natural and tourist appeal.
-
-    - Villages: Across the municipality there are {len(cat_titulo_dict['pueblo'])} traditional villages and settlements of cultural and ethnographic interest.
-
-    - Accommodations: The local tourism offer comprises {len(cat_titulo_dict['alo'])} accommodations, which contribute both to the local economy and to the experience of visitors.
-    """
-
-    ficha_LA_OLIVA = {
-            "categoria": "FAQ",
-            "titulo": "Municipio de La Oliva",
-            "descripcion": descripcion_es,
-            "enlace_maps": "https://www.google.com/maps/place/La+Oliva,+Las+Palmas/@28.6098745,-13.9510586,11z",
-            "descripcion_eng": descripcion_en,
-            "globalid" : str(uuid.uuid4())
-            }
-    
-    nombre_coleccion = 'LA_OLIVA'
+    encoder_name = "sentence-transformers/all-MiniLM-L6-v2"
+    dense_embedding_model = TextEmbedding(model_name=encoder_name)
 
     try:
         # Embedding de la descripccion
-        dense_vector_titulo = list(dense_embedding_model.embed(ficha_LA_OLIVA['titulo']))[0]
-        dense_vector_es = list(dense_embedding_model.embed(ficha_LA_OLIVA['descripcion']))[0]
-        dense_vector_en = list(dense_embedding_model.embed(ficha_LA_OLIVA['descripcion_eng']))[0]
+        dense_vector_titulo = list( dense_embedding_model.embed(ficha_la_oliva['titulo']))[0]
+        dense_vector_resumen_historia = list(dense_embedding_model.embed(ficha_la_oliva['historia']))[0]
+        dense_vector_resumen_informativo = list(dense_embedding_model.embed(ficha_la_oliva['resumen_informativo']))[0]
+        dense_vector_oferta_gastronomica = list(dense_embedding_model.embed(ficha_la_oliva['oferta_gastronomica']))[0]
     except Exception as e:
-        raise(f'Error en la generacion de emebeddings {ficha_LA_OLIVA["titulo"]}: {e}')
+        raise RuntimeError(f'Error en la generacion de emebeddings {ficha_la_oliva["titulo"]}: {e}')
 
     # Insercion de datos
     try:
         client.upsert( collection_name=nombre_coleccion,
             points=[
                 models.PointStruct(
-                    id=ficha_LA_OLIVA['globalid'],
-                    payload = {
-                    "categoria": ficha_LA_OLIVA['categoria'],
-                    "titulo" : ficha_LA_OLIVA['titulo'],
-                    "descripcion" : ficha_LA_OLIVA['descripcion'],
-                    "enlace_maps" : ficha_LA_OLIVA['enlace_maps'],
-                    "descripcion_eng" : ficha_LA_OLIVA['descripcion_eng'],
-                    "globalid": ficha_LA_OLIVA['globalid']
-                    },
+                    id=ficha_la_oliva['globalid'],
+                    payload = ficha_la_oliva,
                     vector={"titulo": dense_vector_titulo,
-                            "texto_es":dense_vector_es,
-                            "texto_en":dense_vector_en},
+                            "resumen_informativo":dense_vector_resumen_informativo,
+                            "oferta_gastronomica":dense_vector_oferta_gastronomica,
+                            "historia":dense_vector_resumen_historia},
                 ),
             ],
         )
 
     except Exception as e:
-        raise(f'Error en la insercion de {ficha_LA_OLIVA["titulo"]}: {e}')
-
-    return ficha_LA_OLIVA
+        raise RuntimeError(f'Error en la insercion de {ficha_la_oliva["titulo"]}: {e}')
 
