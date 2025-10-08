@@ -55,7 +55,7 @@ async def consulta_qdrant_embedding(qdrant_client: QdrantClient, query_embedding
     resultados = []
     for field in embedding_fields:
 
-        resultado_consulta = await qdrant_client.query_points(
+        resultado_consulta = qdrant_client.query_points(
             collection_name=nombre_coleccion,
             query=query_embedding,
             using=field,
