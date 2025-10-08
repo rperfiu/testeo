@@ -4,6 +4,8 @@ import httpx
 import json
 import unicodedata
 
+from funciones_redis import insercion_objecto_redis
+
 async def warmup_ollama_requests(OLLAMA_HOST, OLLAMA_PORT, model: str, prompt: str = "warmup", retries: int = 10, backoff_sec: float = 1.0):
     """Funcion para la primera ejecucion de ollama el modelo se quede siempre activo"""
 
@@ -58,55 +60,100 @@ def olivai_response(OLLAMA_HOST, OLLAMA_PORT, modelo_ollama: str, consulta: str,
         return f"[ERROR] Error al conectar con Ollama: {str(e)}"
     except Exception as e:
         return f"[ERROR] Error inesperado: {str(e)}"
+
+def detectar_contexto(consulta: str, contexto: dict):
+
+    consulta = consulta.lower()
+
+    titulo = contexto.get("titulo", "este lugar")
+    contexto_payload = formateador_objeto_cacheado(contexto.get('payload_json'))
+
+    # --- Palabras clave para trazear ---
+    palabras_clave_dict = {
+        "historia": ["historia", "origen"],
+        "oferta gastronomica": ["gastronomia", "comida", "papeo"],
+        "ubicacion": ["ubicacion", "donde", "localizacion", "como llegar"],
+        "playas": ["playa", "playas"],
+        "recomendaciones": ["recomendar", "recomendaciones", "que visitar", "recomendarias"],
+    }
     
-def format_context(payload: dict) -> str:
-    """
-    Convierte el payload recuperado de Qdrant en un texto legible para el LLM.
-    """
-    parts = []
-    try:
-        # Si existe título
-        if "titulo" in payload:
-            parts.append(f"TITULO: {payload['titulo']}")
-        # Si existe descripción
-        if "descripcion" in payload:
-            parts.append(f"DESCRIPCION: {payload['descripcion']}")
-    except Exception as e:
-        raise(f'Error en format_context: {e}')
-    return "\n".join(parts)
+    # Si no hay payload válido
+    if not contexto_payload or not isinstance(contexto_payload, dict):
+        return {
+            "modo": "pregunta_validacion",
+            "message": {
+                "role": "system",
+                "content": f"No hay contexto suficiente todavía. ¿Quieres que te hable de {contexto_payload['campos_interes']}?"
+            }
+        }
+
+    # --- Búsqueda automática según consulta ---
+    for k, v in palabras_clave_dict.items():
+        if any(k in consulta for k in v) and k in contexto_payload:
+            return {
+                "message": {
+                    "role": "system",
+                    "content": f"{k} de {titulo} ({k}): {contexto_payload[k]}"
+                }
+            }
+        
+    # fallback
+    return {
+        "message": {
+            "role": "system",
+            "content": f"Contexto general de {titulo}: {contexto_payload.get('informacion general', 'No hay descripción disponible.')}"
+        }
+    }
 
 async def olivai_response_stream(OLLAMA_HOST, OLLAMA_PORT, modelo_ollama: str,
-                                  consulta: str, contexto_recuperado: dict, conversacion: list, RAG_behaviour: str):
+                                  consulta: str, contexto_recuperado: dict, conversacion: list, session_id: str, client_redis):
     """
     Llama a la API de Ollama en modo streaming y va devolviendo los chunks de la respuesta.
     Generador async que produce dicts con partes del mensaje.
     """
+
+    url = f"http://{OLLAMA_HOST}:{OLLAMA_PORT}/api/chat"
+
     consulta_limpia = unicodedata.normalize('NFD', consulta.lower()).strip()
 
-    if RAG_behaviour == 'Retrieval':
-        # Pregunta sobre ubicacion ----> Enlace maps
-        if any(word in consulta_limpia for word in ["ubicacion", "localizacion","donde esta", "donde estan", "como llegar", "donde se situa", "Donde se encuentran"]):
-            ubicacion = f"Puede acceder al enlace {contexto_recuperado['enlace_maps']}. \n\n Esto le facilitará las indicaciones para llegar y la distancia a la que se encuentra actualmente."
-            respuesta_formateada = {"message": {"role": "assistant", "content": ubicacion}}
-            yield respuesta_formateada
-            return
-        else:
-            system_msg = {"role": "system", "content": f"Contexto recuperado:\n{format_context(contexto_recuperado)}"}
-    elif RAG_behaviour == 'Conversacional':  # Conversacional
-        system_msg = {"role": "system", "content": "Conversa escuetamente con el usuario."}
+    
+    if contexto_recuperado.get('RAG_behaviour') == 'Retrieval' or contexto_recuperado.get('RAG_behaviour') == 'Contextual':
+        
+        # Insercion del objeto en REDIS
+        await insercion_objecto_redis(client_redis, objeto=contexto_recuperado, session_id=session_id)
+        # Se emplea la deteccion del contexto para extraer la parte relevante del objeto recuperado
+        resultado = detectar_contexto(consulta_limpia, contexto_recuperado)
 
-    messages = conversacion + [
-        system_msg,
-        {"role": "user", "content": consulta}
-    ]
+        system_msg = resultado["message"]
+        messages = conversacion + [
+            system_msg,
+            {"role": "user", "content": consulta}
+        ]
 
+    
+    elif contexto_recuperado.get('RAG_behaviour') == 'Validar':
+        yield {
+                "message": {
+                    "role": "assistant",
+                    "content": contexto_recuperado.get('payload_string')
+                }
+            }
+        return 
+
+    
+    else:
+        system_msg = {"role": "system", "content": contexto_recuperado.get('payload_string')}
+        messages = conversacion + [
+            system_msg,
+            {"role": "user", "content": consulta}
+        ]
+
+    
     payload = {
         "model": modelo_ollama,
         "stream": True,
         "messages": messages
     }
-
-    url = f"http://{OLLAMA_HOST}:{OLLAMA_PORT}/api/chat"
 
     async with httpx.AsyncClient() as client:
         async with client.stream("POST", url, json=payload, timeout=None) as resp:
@@ -120,3 +167,29 @@ async def olivai_response_stream(OLLAMA_HOST, OLLAMA_PORT, modelo_ollama: str,
                         yield {"error": f"Error parseando chunk: {str(e)}"}
 
     
+def formateador_objeto_cacheado(objeto_cacheado=dict):
+    # 'arq', 'evento', 'natural', 'playa', 'pueblo', 'alo'
+    categoria = objeto_cacheado.get('categoria')
+    objeto_formateado = {}
+
+    if categoria == 'pueblo':
+
+        objeto_formateado['informacion general'] = objeto_cacheado['resumen_informativo']
+        objeto_formateado['historia'] = objeto_cacheado['historia']
+        objeto_formateado['oferta gastronomica'] = objeto_cacheado['oferta_gastronomica']
+        objeto_formateado['recomendaciones'] = ', '.join(objeto_cacheado['recomendaciones'])
+        objeto_formateado['ubicacion'] = objeto_cacheado['enlace_maps']
+        
+        # Listas
+        objeto_formateado['playas'] = ', '.join(objeto_cacheado['playas_lst'])
+        objeto_formateado['eventos'] = ', '.join(objeto_cacheado['eventos_lst '])
+        objeto_formateado['arquitectura'] = ', '.join(objeto_cacheado['arquitectura_lst'])
+        objeto_formateado['parajes naturales'] = ', '.join(objeto_cacheado['parajes_lst '])
+
+        objeto_formateado['campos_interes'] = ', '.join(objeto_formateado.keys()).capitalize()
+        return objeto_formateado
+    else:
+        objeto_cacheado
+
+
+
