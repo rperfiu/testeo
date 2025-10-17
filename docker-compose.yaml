@@ -2,7 +2,7 @@ services:
   fastapi:
     build:
       context: .
-      dockerfile: fastapi.Dockerfile
+      dockerfile: olivIA_fastapi.Dockerfile
     image: api_fastapi:1.0
     container_name: app_FastApi
     ports:
@@ -22,14 +22,17 @@ services:
       - ELASTICSEARCH_HOST=elasticsearch
       - ELASTICSEARCH_PORT=9200
     volumes:
-      - ./hf_cache:/root/.cache/huggingface
-      - ./consultas_data:/app/consultas_data
+      - ./hf_cache:/root/.cache/huggingface # Volumen para el modelo de TextEmbedding
+      - ./consultas_data:/app/consultas_data # Volumen para alojar el archivo parquet de las consultas realizadas
+      - ./API_FastAPI/datos:/app/datos # Volumen de donde se extraen los datos para la carga en DB
 
   redis:
     image: redis:latest
     container_name: redis_server
     ports:
       - "6379:6379"
+    volumes:
+      - ./redis_data:/redis_data
 
   ollama:
     image: ollama/ollama:latest
@@ -38,10 +41,9 @@ services:
       - "11434:11434"
     volumes:
       - ./ollama_data:/root/.ollama
-      - "C:/Users/rperfiu/.ollama/models:/root/.ollama/models"
-    entrypoint: [ "sh", "-c" ]
-    command: >
-      "ollama serve & sleep 2 && ollama create oliva_chatbot -f /root/.ollama/models/Oliva_chatbot/Modelfile.txt && wait"
+      - ./Modelfile:/root/.ollama/models
+      #- "C:/Users/rperfiu/.ollama/models:/root/.ollama/models"
+    entrypoint: ["/bin/sh", "-c", "chmod +x /root/.ollama/models/ollama_arranque.sh && /root/.ollama/models/ollama_arranque.sh"]
 
   qdrant:
     image: qdrant/qdrant:latest
