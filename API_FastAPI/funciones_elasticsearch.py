@@ -1,8 +1,9 @@
-from elasticsearch import AsyncElasticsearch
-from elasticsearch.helpers import async_bulk, BulkIndexError
-from qdrant_client import  models
+from funciones_datos import prepare_bulk_qdrant_elastic
 
-from funciones_datos import *
+from elasticsearch.helpers import async_bulk, BulkIndexError
+from elasticsearch import AsyncElasticsearch
+
+from qdrant_client import QdrantClient, models
 
 async def insercion_datos_ElasticS(es_client: AsyncElasticsearch, geojson_data: dict, idioma: str='esp', index_name: str ='la_oliva'):
 
@@ -28,7 +29,7 @@ async def insercion_datos_ElasticS(es_client: AsyncElasticsearch, geojson_data: 
                                 "enlace_maps": {"type": "keyword"},
                                 "resumen_informativo": {"type": "text"},
                                 "historia": {"type": "text"},
-                                "keywords": {"type": "keyword"},
+                                "keywords": {"type": "text", "fields": {"raw": {"type": "keyword"}}},
                                 "parking": {"type": "keyword"},
                                 "descripcion_parking": {"type": "text"},
                                 "precio_entrada": {"type": "float"},
@@ -82,7 +83,6 @@ async def insercion_datos_ElasticS(es_client: AsyncElasticsearch, geojson_data: 
     except BulkIndexError as e:
         print("BulkIndexError:", e.errors)
 
-    
 async def deteccion_categoria_ElasticS(user_input: str):
 
     categorias = {
@@ -113,9 +113,9 @@ async def busqueda_por_consulta_ElasticS(Elastic_client: AsyncElasticsearch, use
         raise ValueError("Idioma incorrecto en insercion_datos_ElasticS: usa 'ESP' o 'ING'")
     
     if fields is None:
-        fields = ["titulo^4", # ^2 hace que pese mas el match aqui. 
+        fields = ["titulo^6", # ^6 hace que pese mas el match aqui. 
                   "categoria^3",
-                  "keywords^2",
+                  "keywords^6",
                   "resumen_informativo",
                   "historia",
                   "origen_geologico"]  
@@ -140,9 +140,86 @@ async def busqueda_por_consulta_ElasticS(Elastic_client: AsyncElasticsearch, use
     res = await Elastic_client.search(index=index_name, body=query)
 
     # Filtrar los resultados
+
     res["hits"]["hits"] = [h for h in res["hits"]["hits"] if h["_score"] >= umbral_score]
 
     return res
+
+async def busqueda_por_categoria_elastic(Elastic_client: AsyncElasticsearch, categoria_encontrada, idioma: str='esp', index_name: str ='la_oliva'):
+    """
+    Realiza una búsqueda simple en Elasticsearch filtrando por categoría.
+    Devuelve títulos y categorías asociadas.
+    """
+
+    if idioma in ("esp", "ing"):
+        index_name = f"{index_name}_{idioma}"
+
+    if not categoria_encontrada:
+        raise ValueError("Debe especificarse una categoría válida")
+
+    query = {
+        "size": 200,
+        "_source": ["titulo"],
+        "query": {
+            "term": {
+                "categoria.raw": categoria_encontrada
+            }
+        }
+    }
+
+    res = await Elastic_client.search(index=index_name, body=query)
+
+    # Extraer títulos
+    titulos = [hit["_source"].get("titulo") for hit in res["hits"]["hits"]]
+    print(f"✅ Encontrados {len(titulos)} resultados en la categoría '{categoria_encontrada}'")
+
+    return titulos
+
+async def busqueda_por_keyword_ElasticS(Elastic_client, consulta: str, idioma: str = 'esp', index_name: str = 'la_oliva'):
+    """
+    Busca documentos en Elasticsearch por coincidencia en el campo 'keywords'.
+    Devuelve títulos y categorías asociadas al término.
+    """
+    if idioma in ("esp", "ing"):
+        index_name = f"{index_name}_{idioma}"
+    else:
+        raise ValueError("Idioma incorrecto: usa 'ESP' o 'ING'")
+
+    query = {
+        "size": 50,
+        "_source": ["titulo", "keywords"],
+        "query": {
+            "match": {
+                "keywords": {
+                    "query": consulta,
+                    "fuzziness": "AUTO"
+                }
+            }
+        }
+    }
+    res = await Elastic_client.search(index=index_name, body=query)
+
+    titulos = [hit["_source"].get("titulo") for hit in res["hits"]["hits"]]
+
+    palabras_consulta = [p.lower() for p in consulta.split()]
+    coincidencia_encontrada = set()
+
+    # Buscar la palabra exacta o más cercana dentro de los keywords
+    for hit in res["hits"]["hits"]:
+        kws = hit["_source"].get("keywords", [])
+        if isinstance(kws, str):
+            kws = [k.strip().lower() for k in kws.split(',') if k.strip()]
+
+        # Buscar coincidencia palabra a palabra
+        for palabra in palabras_consulta:
+            if palabra in kws:
+                coincidencia_encontrada.add(palabra) 
+                
+
+
+    print(f"🔎 Encontrados {len(titulos)} resultados para keyword '{consulta}' (coincidencia: {coincidencia_encontrada})")
+
+    return titulos, coincidencia_encontrada
     
 async def consulta_titulo_elastic(Elastic_client: AsyncElasticsearch, user_input: str, size: int = 1, idioma: str='esp', index_name: str ='la_oliva'):
 
