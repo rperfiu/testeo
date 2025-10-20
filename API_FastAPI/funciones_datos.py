@@ -9,9 +9,6 @@ from qdrant_client import  models
 
 from fastembed import TextEmbedding
 
-from funciones_qdrant import *
-
-
 
 def excel_to_geojson(path_excel: str, path_geojson: str):
     """
@@ -40,6 +37,8 @@ def excel_to_geojson(path_excel: str, path_geojson: str):
             element['properties']['oferta_gastronomica'] = pueblos.loc[pueblos['nombre'] == element['properties']['denominacion'], 'oferta_gastronomica'].iloc[0]
             # Insercion keywords
             element['properties']['keywords'] = pueblos.loc[pueblos['nombre'] == element['properties']['denominacion'], 'keywords'].iloc[0]
+            # Insercion recomendaciones
+            element['properties']['recomendaciones'] = pueblos.loc[pueblos['nombre'] == element['properties']['denominacion'], 'recomendaciones'].iloc[0]
             
             # ---- Listas de elementos para emplear en el objeto cacheado ----
 
@@ -72,7 +71,7 @@ def excel_to_geojson(path_excel: str, path_geojson: str):
             element['properties']['peligrosidad_playa'] = playas.loc[playas['nombre'] == element['properties']['denominacion'], 'peligrosidad_playa'].iloc[0]
             # Insercion keywords
             element['properties']['keywords'] = playas.loc[playas['nombre'] == element['properties']['denominacion'], 'keywords'].iloc[0]
-
+            
 
         # Eventos
         elif element['properties']['denominacion'] in list(eventos['nombre']):
@@ -92,6 +91,8 @@ def excel_to_geojson(path_excel: str, path_geojson: str):
             element['properties']['mes'] = eventos.loc[eventos['nombre'] == element['properties']['denominacion'], 'mes'].iloc[0]
             # Insercion keywords
             element['properties']['keywords'] = eventos.loc[eventos['nombre'] == element['properties']['denominacion'], 'keywords'].iloc[0]
+            # Insercion keywords
+            element['properties']['horario'] = eventos.loc[eventos['nombre'] == element['properties']['denominacion'], 'horario'].iloc[0]
             
         # Arquitectura
         elif element['properties']['denominacion'] in list(arquitectura['nombre']):
@@ -99,10 +100,8 @@ def excel_to_geojson(path_excel: str, path_geojson: str):
             element['properties']['resumen_informativo'] = arquitectura.loc[arquitectura['nombre'] == element['properties']['denominacion'], 'resumen_informativo'].iloc[0]
             # Insercion coste_entrada
             element['properties']['precio_entrada'] = arquitectura.loc[arquitectura['nombre'] == element['properties']['denominacion'], 'precio_entrada'].iloc[0]
-            # Insercion horario_apertura
-            element['properties']['horario_apertura'] = arquitectura.loc[arquitectura['nombre'] == element['properties']['denominacion'], 'horario_apertura'].iloc[0]
             # Insercion horario_cierre
-            element['properties']['horario_apertura'] = arquitectura.loc[arquitectura['nombre'] == element['properties']['denominacion'], 'horario_cierre'].iloc[0]
+            element['properties']['horario'] = arquitectura.loc[arquitectura['nombre'] == element['properties']['denominacion'], 'horario'].iloc[0]
             # Insercion historia
             element['properties']['historia'] = arquitectura.loc[arquitectura['nombre'] == element['properties']['denominacion'], 'historia'].iloc[0]
             # Insercion parking
@@ -159,22 +158,21 @@ def prepare_bulk_qdrant_elastic(geojson: dict, db: str, dense_embedding_model:Te
                 keywords=props.get('keywords'),
                 parking=props.get('parking'),
                 descripcion_parking=props.get('descripcion_parking'),
-                precio_entrada=float(props.get('precio_entrada', 0)),
+                precio_entrada=float(props.get('precio_entrada') or 0),
                 baños=props.get('baños'),
                 oferta_gastronomica=props.get('oferta_gastronomica'),
                 recomendaciones=props.get('recomendaciones'),
-                duchas=props.get('duchas'),
-                restauracion_en_la_playa=props.get('restauracion_en_la_playa'),
-                accesible_minusvalidos=props.get('accesible_minusvalidos'),
+                duchas= str_to_bool(props.get('duchas')),
+                restauracion_en_la_playa= str_to_bool(props.get('restauracion_en_la_playa')),
+                accesible_minusvalidos= str_to_bool(props.get('accesible_minusvalidos')),
                 playa_piedra=props.get('playa_piedra'),
                 peligrosidad_playa=props.get('peligrosidad_playa'),
                 web=props.get('web'),
                 mes=props.get('mes'),
                 origen_geologico=props.get('origen_geologico'),
                 oficina_de_informacion=props.get('oficina_de_informacion'),
-                restauracion_dentro_del_paraje=props.get('restauracion_dentro_del_paraje'),
-                horario_apertura=props.get('horario_apertura'),
-                horario_cierre=props.get('horario_cierre'),
+                restauracion_dentro_del_paraje= str_to_bool(props.get('restauracion_dentro_del_paraje')),
+                horario=props.get('horario'),
 
                 playas_lst=list(props.get('playas_lst') or []),
                 eventos_lst=list(props.get('eventos_lst') or []),
@@ -218,7 +216,7 @@ def prepare_bulk_qdrant_elastic(geojson: dict, db: str, dense_embedding_model:Te
 
     return qdrant_points, elastic_actions
 
-def logging_consultas(file_path: str, consulta, similitud_coseno: float, RAG_behaviour: str):
+def logging_consultas(file_path: str, consulta, similitud_coseno: float, RAG_behaviour: str, user_id:str=None):
 
     # Crear carpeta si no existe
     os.makedirs(os.path.dirname(file_path), exist_ok=True)
@@ -228,6 +226,7 @@ def logging_consultas(file_path: str, consulta, similitud_coseno: float, RAG_beh
     "user_query": consulta,
     "qdrant_score": similitud_coseno,
     "response_type": RAG_behaviour,
+    "user_id": str(user_id)
     }
     
     # Convertir entrada en DataFrame
@@ -247,28 +246,23 @@ def logging_consultas(file_path: str, consulta, similitud_coseno: float, RAG_beh
 async def ficha_municipio_la_oliva(datos_generales_la_oliva:dict ,idioma:str = 'esp'):
 
 
-    resumen_informativo = f"""
-                        La Oliva es un municipio situado en el norte de Fuerteventura, provincia de Las Palmas, Canarias, y es el segundo más extenso de la isla, con 356 km² y unos 28,000 habitantes.
-                        Incluye poblaciones como Corralejo, El Cotillo y la Isla de Lobos, contando con parajes naturales destacados como el Parque Natural de las Dunas de Corralejo y la Montaña de Tindaya.
-                        Su economía tradicional se basó en la agricultura y ganadería, aunque hoy predominan el turismo y la restauración. 
-                        Fue capital insular entre 1834 y 1860 y conserva patrimonio como la Casa de los Coroneles.
+    resumen_informativo = (
+    "La Oliva es un municipio situado en el norte de Fuerteventura, provincia de Las Palmas, Canarias, "
+    "y es el segundo más extenso de la isla, con 356 km² y unos 28,000 habitantes. "
+    "Incluye poblaciones como Corralejo, El Cotillo y la Isla de Lobos, contando con parajes naturales destacados "
+    "como el Parque Natural de las Dunas de Corralejo y la Montaña de Tindaya. "
+    "Su economía tradicional se basó en la agricultura y ganadería, aunque hoy predominan el turismo y la restauración. "
+    "Fue capital insular entre 1834 y 1860 y conserva patrimonio como la Casa de los Coroneles. "
+    "Dentro del municipio se han identificado y clasificado como 'siete maravillas', distintas categorías que destacan "
+    "por su relevancia cultural, histórica y natural:\n\n"
+    f"Arquitectura: La Oliva conserva {len(datos_generales_la_oliva['arq'])} elementos arquitectónicos.\n\n"
+    f"Eventos: El municipio celebra {len(datos_generales_la_oliva['evento'])} eventos.\n\n"
+    f"Paisajes Naturales: El patrimonio medioambiental de La Oliva incluye {len(datos_generales_la_oliva['natural'])} enclaves.\n\n"
+    f"Playas: La costa del municipio cuenta con {len(datos_generales_la_oliva['playa'])} playas.\n\n"
+    f"Pueblos: En el término municipal se localizan {len(datos_generales_la_oliva['pueblo'])} pueblos.\n\n"
+    f"Alojamientos: La oferta turística incluye {len(datos_generales_la_oliva['alo'])} alojamientos."
+    )
 
-                        Dentro del municipio se han identificado y clasificado como “siete maravillas” distintas categorías que destacan por su relevancia 
-                        cultural, histórica y natural:
-
-                        - Arquitectura: La Oliva conserva {len(datos_generales_la_oliva['arq'])} elementos arquitectónicos.
-
-                        - Eventos: El municipio celebra {len(datos_generales_la_oliva['evento'])} eventos.
-
-                        - Paisajes Naturales: El patrimonio medioambiental de La Oliva incluye {len(datos_generales_la_oliva['natural'])} enclaves.
-
-                        - Playas: La costa del municipio cuenta con {len(datos_generales_la_oliva['playa'])} playas.
-
-                        - Pueblos: En el término municipal se localizan {len(datos_generales_la_oliva['pueblo'])} pueblos .
-
-                        - Alojamientos: La oferta turística incluye {len(datos_generales_la_oliva['alo'])} alojamientos.
-
-                        """
     
     
     historia = """
@@ -298,3 +292,21 @@ async def ficha_municipio_la_oliva(datos_generales_la_oliva:dict ,idioma:str = '
             }
     
     return ficha_LA_OLIVA
+
+def lista_bullet_points(lista:list):
+
+    if not isinstance(lista, list):
+        raise 'La lista no es de tipo list'
+    # Bullet points de la lista
+    lista_formateada = "\n".join([f"- {p}" for p in lista])
+
+    return lista_formateada
+
+def str_to_bool(v):
+    if isinstance(v, str):
+        v = v.strip().lower()
+        if v in ["si", "sí", "true", "1"]:
+            return True
+        if v in ["no", "false", "0"]:
+            return False
+    return v
