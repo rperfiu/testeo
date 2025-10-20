@@ -1,10 +1,9 @@
 import asyncio
+import unicodedata
 import requests
 import httpx
 import json
-import unicodedata
 
-from funciones_redis import insercion_objecto_redis
 
 async def warmup_ollama_requests(OLLAMA_HOST, OLLAMA_PORT, model: str, prompt: str = "warmup", retries: int = 10, backoff_sec: float = 1.0):
     """Funcion para la primera ejecucion de ollama el modelo se quede siempre activo"""
@@ -34,79 +33,123 @@ async def warmup_ollama_requests(OLLAMA_HOST, OLLAMA_PORT, model: str, prompt: s
             await asyncio.sleep(backoff_sec)
     print(f"[ERROR] Warmup de Ollama falló tras {retries} intentos: {last_err}")
 
-def olivai_response(OLLAMA_HOST, OLLAMA_PORT, modelo_ollama: str, consulta: str, contexto_recuperado: str, conversacion: list) -> dict:
+def extraccion_campo_objeto_cacheado(consulta: str, contexto: dict):
     """
-    Llama a la API de Ollama sin streaming y devuelve la respuesta completa como string.
+    Extrae directamente un campo del objeto cacheado según la palabra clave
+    que el usuario haya introducido (ej. 'historia', 'playas', 'ubicacion', etc.)
     """
-
-    messages = conversacion + [
-        {"role": "system", "content": f"Contexto recuperado:\n{contexto_recuperado}"},
-        {"role": "user", "content": f"{consulta}"}
-        ]
-    
-    payload = {
-        "model": modelo_ollama,
-        "stream": False,     
-        "messages": messages
-    }
-
     try:
-        print(messages)
-        response = requests.post(f"http://{OLLAMA_HOST}:{OLLAMA_PORT}/api/chat", json=payload)
-        response.raise_for_status()
-        return response.json() 
+        def normalizar(texto):
+            texto = unicodedata.normalize("NFD", texto)
+            texto = "".join(c for c in texto if unicodedata.category(c) != "Mn")  # elimina acentos
+            return texto.lower().strip()
 
-    except requests.exceptions.RequestException as e:
-        return f"[ERROR] Error al conectar con Ollama: {str(e)}"
-    except Exception as e:
-        return f"[ERROR] Error inesperado: {str(e)}"
+        consulta_norm = normalizar(consulta)
+        categoria = (contexto.get("categoria") or "").lower().strip()
 
-def detectar_contexto(consulta: str, contexto: dict):
-
-    consulta = consulta.lower()
-
-    titulo = contexto.get("titulo", "este lugar")
-    contexto_payload = formateador_objeto_cacheado(contexto.get('payload_json'))
-
-    # --- Palabras clave para trazear ---
-    palabras_clave_dict = {
-        "historia": ["historia", "origen"],
-        "oferta gastronomica": ["gastronomia", "comida", "papeo"],
-        "ubicacion": ["ubicacion", "donde", "localizacion", "como llegar"],
-        "playas": ["playa", "playas"],
-        "recomendaciones": ["recomendar", "recomendaciones", "que visitar", "recomendarias"],
-    }
-    
-    # Si no hay payload válido
-    if not contexto_payload or not isinstance(contexto_payload, dict):
-        return {
-            "modo": "pregunta_validacion",
-            "message": {
-                "role": "system",
-                "content": f"No hay contexto suficiente todavía. ¿Quieres que te hable de {contexto_payload['campos_interes']}?"
+        # === CAMPOS SEGÚN CATEGORÍA ===
+        if categoria == "pueblo":
+            palabras_clave_dict = {
+                "informacion general": contexto.get("informacion general"),
+                "historia": contexto.get("historia"),
+                "oferta gastronomica": contexto.get("oferta gastronomica"),
+                "recomendaciones": contexto.get("recomendaciones"),
+                "ubicacion": contexto.get("ubicacion"),
+                "playas": contexto.get("playas"),
+                "eventos": contexto.get("eventos"),
+                "arquitectura": contexto.get("arquitectura"),
+                "parajes naturales": contexto.get("parajes naturales"),
             }
-        }
 
-    # --- Búsqueda automática según consulta ---
-    for k, v in palabras_clave_dict.items():
-        if any(k in consulta for k in v) and k in contexto_payload:
+        elif categoria == "playa":
+            palabras_clave_dict = {
+                "informacion general": contexto.get("informacion general"),
+                "duchas": contexto.get("duchas"),
+                "restauracion en la playa": contexto.get("restauracion en la playa"),
+                "accesible minusvalidos": contexto.get("accesible minusvalidos"),
+                "peligrosidad playa": contexto.get("peligrosidad playa"),
+                "parking": contexto.get("parking"),
+                "ubicacion": contexto.get("ubicacion"),
+            }
+
+        elif categoria == "evento":
+            palabras_clave_dict = {
+                "informacion general": contexto.get("informacion general"),
+                "historia": contexto.get("historia"),
+                "precio entrada": contexto.get("precio entrada"),
+                "mes": contexto.get("mes"),
+                "ubicacion": contexto.get("ubicacion"),
+            }
+
+        elif categoria == "arq":
+            palabras_clave_dict = {
+                "informacion general": contexto.get("informacion general"),
+                "historia": contexto.get("historia"),
+                "precio entrada": contexto.get("precio entrada"),
+                "horario apertura": contexto.get("horario apertura"),
+                "horario cierre": contexto.get("horario cierre"),
+                "parking": contexto.get("parking"),
+                "ubicacion": contexto.get("ubicacion"),
+            }
+
+        elif categoria == "natural":
+            palabras_clave_dict = {
+                "informacion general": contexto.get("informacion general"),
+                "origen geologico": contexto.get("origen geologico"),
+                "restauracion dentro del paraje": contexto.get("restauracion dentro del paraje"),
+                "oficina de informacion": contexto.get("oficina de informacion"),
+                "parking": contexto.get("parking"),
+                "ubicacion": contexto.get("ubicacion"),
+            }
+
+        elif categoria == "municipio":
+
+            palabras_clave_dict = {
+                "informacion general": contexto.get("informacion general"),
+                "historia": contexto.get("historia"),
+                "oferta gastronomica": contexto.get("oferta gastronomica"),
+                "recomendaciones": contexto.get("recomendaciones"),
+                "ubicacion": contexto.get("ubicacion"),
+            }
+
+        else:
+            # Si no se reconoce la categoría, usamos un conjunto básico
+            palabras_clave_dict = {
+                "informacion general": contexto.get("informacion general"),
+                "historia": contexto.get("historia"),
+                "ubicacion": contexto.get("ubicacion"),
+            }
+
+        # === DETECCIÓN DE LA PALABRA CLAVE ===
+        palabra_detectada = next(
+            (clave for clave in palabras_clave_dict.keys() if clave in consulta_norm),
+            None
+        )
+
+        if palabra_detectada:
+            contenido_campo = palabras_clave_dict.get(palabra_detectada)
+
+            if not contenido_campo:
+                print(f"⚠️ Campo '{palabra_detectada}' está vacío en el objeto cacheado.")
+                return "NO_HAY_CONTENIDO"
+
+
+            print(f"✅ Campo '{palabra_detectada}' detectado en la categoria del objeto cacheado ({categoria}).")
             return {
-                "message": {
-                    "role": "system",
-                    "content": f"{k} de {titulo} ({k}): {contexto_payload[k]}"
-                }
+                "role": "system",
+                "content": contenido_campo
             }
-        
-    # fallback
-    return {
-        "message": {
-            "role": "system",
-            "content": f"Contexto general de {titulo}: {contexto_payload.get('informacion general', 'No hay descripción disponible.')}"
-        }
-    }
 
+        # --- Si no coincide directamente ---
+        print(f"❌ No se encontró coincidencia para '{consulta_norm}' en la categoría '{categoria}'.")
+        
+        return "NO_HAY_PALABRA_CLAVE"
+
+    except Exception as e:
+        raise Exception(f"Error en la extracción del campo objeto cacheado: {e}")
+                
 async def olivai_response_stream(OLLAMA_HOST, OLLAMA_PORT, modelo_ollama: str,
-                                  consulta: str, contexto_recuperado: dict, conversacion: list, session_id: str, client_redis):
+                                  consulta: str, conversacion: list, system_msg):
     """
     Llama a la API de Ollama en modo streaming y va devolviendo los chunks de la respuesta.
     Generador async que produce dicts con partes del mensaje.
@@ -114,82 +157,48 @@ async def olivai_response_stream(OLLAMA_HOST, OLLAMA_PORT, modelo_ollama: str,
 
     url = f"http://{OLLAMA_HOST}:{OLLAMA_PORT}/api/chat"
 
-    consulta_limpia = unicodedata.normalize('NFD', consulta.lower()).strip()
+    # 🧹 Limpieza previa de los mensajes (para evitar estructuras anidadas)
+    mensajes_limpios = []
+    for msg in conversacion or []:
+        role = msg.get("role", "user")
+        content = msg.get("content", "")
+        # Aplanar si el contenido viene como dict (por ejemplo {"role": "system", "content": "..."} )
+        if isinstance(content, dict):
+            content = content.get("content", "")
+        mensajes_limpios.append({"role": role, "content": str(content)})
 
-    
-    if contexto_recuperado.get('RAG_behaviour') == 'Retrieval' or contexto_recuperado.get('RAG_behaviour') == 'Contextual':
-        
-        # Insercion del objeto en REDIS
-        await insercion_objecto_redis(client_redis, objeto=contexto_recuperado, session_id=session_id)
-        # Se emplea la deteccion del contexto para extraer la parte relevante del objeto recuperado
-        resultado = detectar_contexto(consulta_limpia, contexto_recuperado)
+    # 🧩 Añadir el mensaje de sistema y la consulta actual
+    messages = mensajes_limpios + [
+        system_msg,
+        {"role": "user", "content": consulta}
+    ]
 
-        system_msg = resultado["message"]
-        messages = conversacion + [
-            system_msg,
-            {"role": "user", "content": consulta}
-        ]
-
-    
-    elif contexto_recuperado.get('RAG_behaviour') == 'Validar':
-        yield {
-                "message": {
-                    "role": "assistant",
-                    "content": contexto_recuperado.get('payload_string')
-                }
-            }
-        return 
-
-    
-    else:
-        system_msg = {"role": "system", "content": contexto_recuperado.get('payload_string')}
-        messages = conversacion + [
-            system_msg,
-            {"role": "user", "content": consulta}
-        ]
-
-    
     payload = {
         "model": modelo_ollama,
         "stream": True,
         "messages": messages
     }
 
-    async with httpx.AsyncClient() as client:
-        async with client.stream("POST", url, json=payload, timeout=None) as resp:
-            resp.raise_for_status()
-            async for line in resp.aiter_lines():
-                if line:
-                    try:
-                        chunk = json.loads(line)
-                        yield chunk
-                    except Exception as e:
-                        yield {"error": f"Error parseando chunk: {str(e)}"}
+    print(f"🧾 PAYLOAD ENVIADO A OLLAMA: {payload}")
 
-    
-def formateador_objeto_cacheado(objeto_cacheado=dict):
-    # 'arq', 'evento', 'natural', 'playa', 'pueblo', 'alo'
-    categoria = objeto_cacheado.get('categoria')
-    objeto_formateado = {}
+    try:
+        async with httpx.AsyncClient() as client:
+            async with client.stream("POST", url, json=payload, timeout=None) as resp:
+                resp.raise_for_status()
+                async for line in resp.aiter_lines():
+                    if line:
+                        try:
+                            chunk = json.loads(line)
+                            yield chunk
+                        except Exception as e:
+                            yield {"error": f"Error parseando chunk: {str(e)}"}
 
-    if categoria == 'pueblo':
+    except httpx.RequestError as e:
+        yield {"error": f"Error de conexión con Ollama: {e}"}
 
-        objeto_formateado['informacion general'] = objeto_cacheado['resumen_informativo']
-        objeto_formateado['historia'] = objeto_cacheado['historia']
-        objeto_formateado['oferta gastronomica'] = objeto_cacheado['oferta_gastronomica']
-        objeto_formateado['recomendaciones'] = ', '.join(objeto_cacheado['recomendaciones'])
-        objeto_formateado['ubicacion'] = objeto_cacheado['enlace_maps']
-        
-        # Listas
-        objeto_formateado['playas'] = ', '.join(objeto_cacheado['playas_lst'])
-        objeto_formateado['eventos'] = ', '.join(objeto_cacheado['eventos_lst '])
-        objeto_formateado['arquitectura'] = ', '.join(objeto_cacheado['arquitectura_lst'])
-        objeto_formateado['parajes naturales'] = ', '.join(objeto_cacheado['parajes_lst '])
 
-        objeto_formateado['campos_interes'] = ', '.join(objeto_formateado.keys()).capitalize()
-        return objeto_formateado
-    else:
-        objeto_cacheado
+
+
 
 
 
