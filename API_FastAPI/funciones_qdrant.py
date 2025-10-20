@@ -1,12 +1,14 @@
-from qdrant_client import QdrantClient, models
+from funciones_datos import prepare_bulk_qdrant_elastic
+
 import uuid
 import json
 import pandas as pd
 
-from funciones_elasticsearch import *
-from funciones_datos import *
+from fastembed import TextEmbedding
+from qdrant_client import QdrantClient, models
 
-QDRANT_client = QdrantClient(url="http://localhost:6333")
+
+#QDRANT_client = QdrantClient(url="http://localhost:6333")
 
 
 async def insert_qdrant_data(client, dense_embedding_model, geojson_data: dict, idioma: str = "esp", nombre_coleccion: str = 'LA_OLIVA'):
@@ -44,8 +46,7 @@ async def insert_qdrant_data(client, dense_embedding_model, geojson_data: dict, 
     except Exception as e:
         raise RuntimeError(f'Error en la la insercion de datos en Qdrant: {e}')
 
-
-async def consulta_qdrant_embedding(qdrant_client: QdrantClient, query_embedding, nombre_coleccion="LA_OLIVA_esp"):
+async def consulta_qdrant_embedding(qdrant_client:QdrantClient, query_embedding, nombre_coleccion="LA_OLIVA_esp"):
     
     candidato_score = 0.0
     candidato = None
@@ -71,125 +72,6 @@ async def consulta_qdrant_embedding(qdrant_client: QdrantClient, query_embedding
     candidato_score = candidato.score
 
     return candidato, candidato_score
-
-async def buscar_contexto_ESP(query_embedding, qdrant_client, redis_client, session_id, consulta, Elastic_client) -> dict:
-
-    index_name_elastic = "la_oliva"
-    # Consulta en Qdrant para busqueda semantica por campo de texto extenso
-    top1, score = await consulta_qdrant_embedding(qdrant_client=qdrant_client, query_embedding=query_embedding)
-    
-    # Se cachea el objeto de Redis para controla el flujo RAG
-    objeto_cacheado = await redis_client.get(f"session:{session_id}:context")
-    
-    # ---- Caso 1: Alto umbral de similitud o titulo exacto en Elastic
-    try:
-        titulo_elastic = await consulta_titulo_elastic(Elastic_client=Elastic_client, user_input=consulta)
-        if titulo_elastic:
-            print("CASO 1: Titulo exacto encontrado en Elastic")
-            logging_consultas
-            return {
-                "RAG_behaviour": "Retrieval",
-                "payload_json": titulo_elastic,
-                "score": 1.0
-            }
-
-        elif top1 and score >= 0.8:
-            print("CASO 1: Contexto encontrado en Qdrant con alta similitud")
-            return {
-                "RAG_behaviour": "Retrieval",
-                "payload_json": top1.payload,
-                "score": score
-            }
-    except Exception as e:
-        raise Exception(f"[Caso 1] Error: {e}")
-
-    # ---- Caso 2: Objeto cacheado en Redis
-    try:
-        if objeto_cacheado:
-            print("CASO 2: Objeto cacheado en Redis")
-            return {
-                "RAG_behaviour": "Contextual",
-                "payload_json": objeto_cacheado,
-                "score": score
-            }
-    except Exception as e:
-        raise Exception(f"[Redis cache] Error al recuperar objeto cacheado: {e}")
-
-    # ---- Busqueda en Elastic sin categoria
-    try:
-        resultado_Elastic = await busqueda_por_consulta_ElasticS(
-                                                                    Elastic_client=Elastic_client,
-                                                                    index_name=index_name_elastic,
-                                                                    user_input=consulta
-                                                                )
-    except Exception as e:
-        raise Exception(f"[Elastic] Error en busqueda inicial: {e}")
-    
-    try:
-        titulos = ""
-        if resultado_Elastic and "hits" in resultado_Elastic and "hits" in resultado_Elastic["hits"]:
-            # Solo se extraen 3 titulos para validar los titulos
-            titulos_lst = [hit["_source"].get("titulo") for hit in resultado_Elastic["hits"]["hits"]][0:3]
-            titulos = ", ".join(titulos_lst)
-    except Exception as e:
-        raise Exception(f"[Elastic] Error al extraer titulos: {e}")
-
-    # ---- Deteccion de categoria
-    try:
-        categoria_encontrada = await deteccion_categoria_ElasticS(consulta) 
-    except Exception as e:
-        raise Exception(f"[Elastic] Error en deteccion de categoria: {e}")
-    
-    # ---- Caso 4: Categoria encontrada sin cache
-    try:
-        if categoria_encontrada and objeto_cacheado is None:
-            print("CASO 4: Categoria encontrada sin objeto cacheado")
-            # Busqueda en Elastic con filtro por categoria (Generalmente, pregunta exploratoria)
-            resultado_Elastic_con_categoria = await busqueda_por_consulta_ElasticS(Elastic_client=Elastic_client,
-                                                                                   index_name=index_name_elastic,
-                                                                                   user_input=consulta,
-                                                                                   categoria_encontrada=categoria_encontrada
-                                                                                    )
-            
-            titulos_con_categoria = [hit["_source"].get("titulo") for hit in resultado_Elastic_con_categoria["hits"]["hits"]]
-            numero_titulos = len(titulos_con_categoria)
-
-            return {
-                "RAG_behaviour": "Conversacional",
-                "opciones": None,
-                "payload_string": f"La categoria {categoria_encontrada} tiene {numero_titulos} elementos. Algunos ejemplos son: {', '.join(titulos_con_categoria[0:8])}.",
-                "score": score
-            }
-    except Exception as e:
-        raise Exception(f"[Caso 4 con categoria] Error: {e}")
-
-    # ---- Caso 3: Validacion de titulos
-    try:
-        if titulos and objeto_cacheado is None:
-            print("CASO 3: Validacion de titulos")
-            
-            return {
-                "RAG_behaviour": "Validar",
-                "opciones": titulos,
-                "payload_string": f"He encontrado estos elementos que podrían interesarte: {titulos}. \n\n¿A cuál te refieres?",
-                "score": score
-            }
-        
-    except Exception as e:
-        raise Exception(f"[Caso 3] Error: {e}")
-
-
-    # ---- Caso 5: Conversa sin contexto
-    try:
-        print("CASO 5: Conversa sin contexto")
-        return {
-            "RAG_behaviour": "Conversacional",
-            "opciones": None,
-            "payload_string": "Conversa escuetamente con el usuario",
-            "score": score
-        }
-    except Exception as e:
-        raise Exception(f"[Caso 4 sin contexto] Error: {e}")
 
 async def extraer_categorias_y_titulos(client, nombre_coleccion="LA_OLIVA_esp") -> dict:
 
