@@ -5,20 +5,27 @@ import requests
 import httpx
 import redis.asyncio as aioredis
 import json
-
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from fastapi.concurrency import run_in_threadpool
 from contextlib import asynccontextmanager
 from fastapi.responses import StreamingResponse
 
+from funciones_RAG import orquestador_RAG
+from funciones_datos import excel_to_geojson, ficha_municipio_la_oliva, logging_consultas
+from funciones_elasticsearch import insercion_datos_ElasticS, insercion_ficha_la_oliva_Elastic
+from funciones_ollama import extraccion_campo_objeto_cacheado, olivai_response_stream, warmup_ollama_requests
+from funciones_qdrant import extraer_categorias_y_titulos, insercion_ficha_la_oliva_Qdrant, insert_qdrant_data
+from funciones_redis import borrar_objeto_redis, formateador_objeto_cacheado, guardar_bloque_conversacion, insercion_conversacion_redis, insercion_objecto_redis
+
+from fastapi.middleware.cors import CORSMiddleware
+
 from fastembed import TextEmbedding
 
-from funciones_ollama import *
-from funciones_qdrant import *
-from funciones_redis import *
-from funciones_elasticsearch import *
-from funciones_datos import *
+from qdrant_client import QdrantClient, models
+
+from elasticsearch import AsyncElasticsearch
+
 
 # Variables de entorno para facilitar la comunicacion entre contenedores (Declarados en el docker-compose.yaml)
 OLLAMA_HOST = os.getenv("OLLAMA_HOST", "ollama")
@@ -35,26 +42,23 @@ ES_PORT = int(os.getenv("ELASTICSEARCH_PORT"))
 
 # Cliente Qdrant
 QDRANT_client = QdrantClient(url="http://qdrant:6333")
+# Cliente Elastic Search
 ELASTIC_client = AsyncElasticsearch("http://elasticsearch:9200")
-
-# Parquet Logging
-
-
-UMBRAL_SIMILITUD = 0.5
+# Cliente redis
+r = aioredis.Redis(host= REDIS_HOST, port= REDIS_PORT, db=0)
 
 # Modelo embedder usado
 encoder_name = "sentence-transformers/all-MiniLM-L6-v2"
 dense_embedding_model = TextEmbedding(model_name=encoder_name)
+
 # Modelo usado
-modelo_ollama = "olivIA:latest"
-# Cliente redis
-r = aioredis.Redis(host= REDIS_HOST, port= REDIS_PORT, db=0)
+modelo_ollama = "olivIA_v2:latest"
 
 # Extraccion de datos del Geojson en donde encontramos las fichas.
 #with open('./inventario_web.geojson', 'r', encoding='utf-8') as f:
     #geojson_data = json.load(f)
 # Insercion de datos de excel al geojson para enriquecimiento de este.    
-geojson_data = excel_to_geojson('./\Datos_Chatbot_La_Oliva.xlsx','./inventario_web.geojson')
+geojson_data = excel_to_geojson('/app/datos/Datos_Chatbot_La_Oliva.xlsx','/app/datos/inventario_web.geojson')
 
 # Iniciar los modelos al arrancar la API
 @asynccontextmanager
@@ -82,13 +86,26 @@ async def lifespan(app: FastAPI):
                              dense_embedding_model,
                              geojson_data)
     
+    print('📥 Insertando datos en Elastic Search')
+    await insercion_datos_ElasticS(ELASTIC_client,
+                                   geojson_data,
+                                   idioma='esp')
+    
     # --- Generacion e insercion de la Ficha de la Oliva en base a los datos insertados
     print('📥 Insertando ficha de La Oliva')
-    await ficha_actualizada_LA_OLIVA(QDRANT_client,
-                                     dense_embedding_model)
+    # Extraccion del diccionario para rellenar la ficha
+    la_oliva_dict = await extraer_categorias_y_titulos(QDRANT_client)
     
-    print('📥 Insertando datos en Elastic Search')
-    await insercion_datos_ElasticS(ELASTIC_client, geojson_data,idioma='ESP')
+    ficha_oliva = await  ficha_municipio_la_oliva(la_oliva_dict)
+
+    await insercion_ficha_la_oliva_Qdrant(QDRANT_client,
+                                          ficha_oliva)
+    
+    await insercion_ficha_la_oliva_Elastic(ELASTIC_client,
+                                           ficha_oliva,
+                                           idioma='esp')
+    
+    
     
     # 🔑 Aquí FastAPI arranca de verdad
     yield
@@ -96,45 +113,15 @@ async def lifespan(app: FastAPI):
     # 🔑 Aquí se ejecuta al cerrar la API
     print("👋 FastAPI apagándose…")
 
-# Activacion de la API: uvicorn Test_FastApi:app --reloads
-app = FastAPI(lifespan=lifespan)
-semaphore = asyncio.Semaphore(1)  # Permite solo 1 tareas concurrente para que Ollama no se sature
-
-@app.get("/health") # ENDPOINT PARA VERIFICAR QUE LA APP FUNCIONA
-def health():
-    return {"ok": True}
-
-# Endpoint en stream idioma --> ES
-@app.post("/olviaAI_STREAM_es")
-async def olviaAI_stream_es(request: Request):
-
-    try:
-        data = await request.json()
-    except:
-        return JSONResponse(status_code=400,content={"error": "El body no es un JSON válido"})
-    
-    # Verificacion de que el body del JSON posee consulta
-    consulta = data.get("consulta")
-    if not consulta:
-        return JSONResponse(
-            status_code=400,
-            content={"error": "Falta el campo 'consulta' en el JSON"}
-        )
+async def procesar_consulta(consulta: str, user_id: str):
     
     # session_id 
     try:
-        # Recuperar session_id de la cookie (o generar uno si no existe)
-        #cookie_session = request.cookies.get("session_id") or str(uuid.uuid4())
-        user_id = data.get("user_id", "anonimo")
-        # Crear session_id combinado
         session_id = f"{user_id}"
     except:
-        return JSONResponse(status_code=400, content={"error": "No existe session_id en la cookie"})    
-    
+        return JSONResponse(status_code=400, content={"error": "No existe session_id en la cookie"}) 
     # Embedding consulta
     try: 
-        # Se formatea para el formato que acepta ollama para los messages (contexto de conversacion)
-        consulta_formateada = {"role": "user", "content": consulta}
         consulta_embedded = list(dense_embedding_model.embed(consulta))[0]
 
     except Exception as e:
@@ -142,18 +129,24 @@ async def olviaAI_stream_es(request: Request):
         return JSONResponse(status_code=400, content={"error": f"Problema en la generacion de embeddings --{e}"})
     
     try:
-        consulta_hit = await buscar_contexto_ESP(query_embedding=consulta_embedded,
+        respuesta_orquestrador = await orquestador_RAG(query_embedding=consulta_embedded,
                                          qdrant_client=QDRANT_client,
                                          redis_client=r,
                                          session_id=session_id,
                                          consulta=consulta,
                                          Elastic_client=ELASTIC_client)
+        
+        RAG_behaviour = respuesta_orquestrador.get("RAG_behaviour")
+
+        if respuesta_orquestrador['json_payload']:
+            titulo = respuesta_orquestrador.get('json_payload', None).get('titulo', 'No hay titulo disponible')
+
     except Exception as e:
         print(f'Error en la consulta a Qdrant MAIN : {e}')
         return JSONResponse(status_code=400, content={"error": f"Problema en la consulta a Qdrant --{e}"})
     
     try:
-        logging_consultas('./consultas_data/log_consultas.parquet',consulta, consulta_hit['score'], consulta_hit['RAG_behaviour'])
+        logging_consultas('/app/datos/log_consultas.parquet',consulta, respuesta_orquestrador['score'], respuesta_orquestrador['RAG_behaviour'], user_id)
     except Exception as e:
         print(f'Error en el logging de consultas : {e}')
         return JSONResponse(status_code=400, content={"error": f"Problema en el logging de consultas --{e}"})
@@ -167,6 +160,184 @@ async def olviaAI_stream_es(request: Request):
         print(f'Error en la recuperacion de la conversacion : {e}')
         return JSONResponse(status_code=400, content={"error": f"Problema en la recuperacion de la conversacion --{e}"})
     
+    # Funcion para enviar los botones al front end
+    async def botones_event_generator(respuesta_botones):
+            yield json.dumps(respuesta_botones) + "\n"
+
+    # Botones -> Chat
+    if RAG_behaviour == 'Retrieval':
+        try:
+            respuesta_orquestrador["RAG_behaviour"] = "Contextual"
+            # Se formatea el objeto para que se almacene en redis con el formato correcto
+            await insercion_objecto_redis(r, respuesta_orquestrador, session_id)
+            # Asegurarse de que hay opciones
+            opciones = respuesta_orquestrador.get("opciones")
+            texto = f"¿Qué quiere saber sobre {titulo}? Seleccione una opcion:"
+
+            respuesta_botones = {
+                "message": {
+                    "role": "assistant",
+                    "type": "seleccion_categoria",
+                    "content": json.dumps({
+                        "texto": texto,
+                        "opciones": opciones
+                    }, ensure_ascii=False)
+                }
+            }       
+            # Se guarda tanto la consulta del usuario como la pregunta
+            await guardar_bloque_conversacion(r, session_id, consulta, texto)    
+
+            return StreamingResponse(botones_event_generator(respuesta_botones), media_type="application/json")
+        except Exception as e:
+            return JSONResponse(status_code=400, content={"error": f"Problema en la seccion Retrieval --{e}"})
+    
+    # Botones -> Chat
+    elif RAG_behaviour == 'Validacion':
+        try:
+            # Asegurarse de que hay opciones
+            opciones = list(set(respuesta_orquestrador.get("opciones")))
+            texto = f"No estoy seguro a lo que se refiere, me podria asistir seleccionando una opcion de las que le muestro a continuacion:"
+
+            respuesta_botones = {
+                "message": {
+                    "role": "assistant",
+                    "type": "seleccion_entidad",
+                    "content": json.dumps({
+                        "texto": texto,
+                        "opciones": opciones
+                    }, ensure_ascii=False)
+                }
+            }
+
+            # Se guarda tanto la consulta del usuario como la pregunta
+            await guardar_bloque_conversacion(r, session_id, consulta, texto)    
+
+            return StreamingResponse(botones_event_generator(respuesta_botones), media_type="application/json")
+        except Exception as e:
+                return JSONResponse(status_code=400, content={"error": f"Problema en la seccion Validacion --{e}"})
+    
+    elif RAG_behaviour == 'Contextual':
+        try:
+            # --- Extrae el campo correspondiente del objeto cacheado ---
+            respuesta_contextualizada = extraccion_campo_objeto_cacheado(
+                consulta, contexto=respuesta_orquestrador['json_payload']
+            )
+
+            # 🧩 Si no encaja ninguna palabra clave, se reinicia el flujo internamente
+            if respuesta_contextualizada in ["NO_HAY_PALABRA_CLAVE", "NO_HAY_CONTENIDO"]:
+                print('ENTRANDO EN BORRADO DEL OBJETO')
+                await borrar_objeto_redis(r, session_id)
+
+                print("⚠️ Reiniciando flujo internamente tras borrar el contexto")
+
+                # 🔁 Reejecuta el flujo directamente sin HTTP ni Request manual
+                return await procesar_consulta(consulta, user_id)
+
+            # --- Si sí hay palabra clave, preparamos la respuesta ---
+            opciones = respuesta_orquestrador.get("opciones")
+            texto = (
+                f"{respuesta_contextualizada.get('content', '').strip()}\n\n¿Quiere saber algo más sobre {titulo}?"
+            )
+
+            respuesta_botones = {
+                "message": {
+                    "role": "assistant",
+                    "type": "seleccion_entidad",
+                    "content": json.dumps({
+                        "texto": texto,
+                        "opciones": opciones
+                    }, ensure_ascii=False)
+                }
+            }
+
+            # Guarda conversación correctamente (solo el texto, no el dict completo)
+            await guardar_bloque_conversacion(
+                r, session_id, consulta, respuesta_contextualizada.get("content", "")
+            )
+
+            return StreamingResponse(botones_event_generator(respuesta_botones), media_type="application/json")
+
+        except Exception as e:
+            return JSONResponse(
+                status_code=400,
+                content={"error": f"Problema en la seccion Contextual --{e}"}
+            )
+        
+    elif RAG_behaviour == 'Keyword':
+        try:
+            opciones = respuesta_orquestrador.get("opciones")
+            texto = f"Hemos encontrado estos lugares relacionados con el termino '{respuesta_orquestrador.get('keyword')}':"
+
+            respuesta_botones = {
+                "message": {
+                    "role": "assistant",
+                    "type": "seleccion_entidad",
+                    "content": json.dumps({
+                        "texto": texto,
+                        "opciones": opciones
+                    }, ensure_ascii=False)
+                }
+            }
+
+            await guardar_bloque_conversacion(r, session_id, consulta, texto)
+            return StreamingResponse(botones_event_generator(respuesta_botones), media_type="application/json")
+        except Exception as e:
+            return JSONResponse(status_code=400, content={"error": f"Problema en la seccion Keyword --{e}"})
+
+    elif RAG_behaviour == 'Conversacional':
+        try:
+            system_msg = {
+                "role": "system",
+                "content": "Saluda amablemente al usuario en caso de saludo. Si no, basate en tu conocimiento sobre el Municipio de La Oliva."
+            }
+
+            print('System MSG:',system_msg)
+            if not isinstance(system_msg, dict):
+                print(f"⚠️ No se encontró campo contextual ('{consulta}') — system_msg vacío.")
+                # Evitar pasar string a Ollama
+                system_msg = {"role": "system", "content": "No se encontró información específica, pero puedo ofrecer una descripción general."}
+        except Exception as e:
+                return JSONResponse(status_code=400, content={"error": f"Problema en la seccion Conversacional --{e}"})
+    
+    elif RAG_behaviour == "Cat_no_objeto":
+
+        try:
+            nombres_legibles = {
+                "playa": "Playas",
+                "natural": "Parajes Naturales",
+                "pueblo": "Pueblos",
+                "arq": "Elementos Arquitectónicos",
+                "evento": "Eventos"
+            }
+            # Asegurarse de que hay opciones
+            categoria_formateada = nombres_legibles[respuesta_orquestrador['categoria']]
+            opciones = respuesta_orquestrador.get("opciones")
+            texto = f"La categoria {categoria_formateada} tiene {respuesta_orquestrador['len_categoria']}, a continuacion se muestran {len(opciones)} ejemplos aleatorios:"
+
+            respuesta_botones = {
+                "message": {
+                    "role": "assistant",
+                    "type": "seleccion_entidad",
+                    "content": json.dumps({
+                        "texto": texto,
+                        "opciones": opciones
+                    }, ensure_ascii=False)
+                }
+            }
+
+            # Se guarda tanto la consulta del usuario como la pregunta
+            await guardar_bloque_conversacion(r, session_id, consulta, texto)    
+
+            return StreamingResponse(botones_event_generator(respuesta_botones), media_type="application/json")
+        except Exception as e:
+                return JSONResponse(status_code=400, content={"error": f"Problema en la seccion Cat_no_objeto --{e}"})
+
+    else:
+        system_msg = {
+                "role": "system",
+                "content": ""
+            }
+        
     # Generador que produce solo el contenido
     async def event_generator():
         # Buffer para guardar el mensaje en stream
@@ -177,17 +348,73 @@ async def olviaAI_stream_es(request: Request):
                 OLLAMA_PORT=OLLAMA_PORT,
                 modelo_ollama=modelo_ollama,
                 consulta=consulta,
-                contexto_recuperado=consulta_hit,
                 conversacion=conversacion,
-                session_id=session_id,
-                client_redis=r
+                system_msg=system_msg
             ):
                 content = chunk.get("message", {}).get("content", "")
                 buffer["content"] += content
                 yield json.dumps(chunk) + "\n"
 
         # Insercion del buffer formateado como la respuesta del modelo       
-        await insercion_conversacion_redis(r, session_id, consulta_formateada, {"message": buffer})
+        await guardar_bloque_conversacion(r, session_id, consulta, buffer["content"])           
 
     return StreamingResponse(event_generator(), media_type="application/json")
+
+
+# Activacion de la API: uvicorn Test_FastApi:app --reloads
+app = FastAPI(lifespan=lifespan)
+semaphore = asyncio.Semaphore(1)  # Permite solo 1 tareas concurrente para que Ollama no se sature
+
+# =================================================================
+# MODIFICAR PARA DESPLIEGUE!----!!! TODO
+# =================================================================
+# --- Configuración CORS --- 
+origins = [
+    "http://localhost:4200",     # frontend local (Angular / React)
+    "http://192.168.100.201:4200", # si accede por IP en LAN
+    "http://127.0.0.1:4200",
+    "*"  # solo para pruebas — luego restringe esto en producción
+]
+
+# =================================================================
+# MODIFICAR PARA DESPLIEGUE!----!!! TODO
+# =================================================================
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=origins,       # dominios permitidos
+    allow_credentials=True,
+    allow_methods=["*"],         # métodos permitidos (GET, POST, etc.)
+    allow_headers=["*"],         # cabeceras permitidas
+)
+
+@app.get("/health") # ENDPOINT PARA VERIFICAR QUE LA APP FUNCIONA
+def health():
+    return {"ok": True}
+
+# Endpoint en stream idioma --> ES
+@app.post("/olviaAI_STREAM_es")
+async def olviaAI_stream_es(request: Request):
+
+    try:
+        data = await request.json()
+        print("📦 Body recibido:", data)
+    except:
+        return JSONResponse(status_code=400,content={"error": "El body no es un JSON válido"})
+    
+    # Verificacion de que el body del JSON posee consulta
+    consulta = data.get("consulta")
+    if not consulta:
+        return JSONResponse(
+            status_code=400,
+            content={"error": "Falta el campo 'consulta' en el JSON"}
+        )
+    user_id = data.get("user_id", "anonimo")
+
+    return await procesar_consulta(consulta, user_id)
+
+    
+
+
+
+
 
