@@ -2,9 +2,9 @@ import json
 from typing import Any, Dict
 import time
 
-from funciones_datos import lista_bullet_points
+from funciones_datos import bool_to_str, lista_bullet_points
 
-# DESUSO
+
 async def insercion_conversacion_redis(client_redis,session_id: str,consulta_formateada: Dict[str, Any],respuesta: Dict[str, Any]) -> None:
     """Inserta el turno user/assistant en Redis y mantiene una ventana reciente.
 
@@ -12,6 +12,9 @@ async def insercion_conversacion_redis(client_redis,session_id: str,consulta_for
     - Guarda el mensaje del usuario y la respuesta del asistente.
     - Recorta a los últimos 15 elementos y renueva expiración.
     """
+
+    # Deprecated
+
     try:
         key = f"session:{session_id}:chat"
 
@@ -29,7 +32,6 @@ async def insercion_conversacion_redis(client_redis,session_id: str,consulta_for
         await client_redis.expire(key, 900)
     except Exception as e:
         raise Exception(f"Error insercion conversacion redis: {e}")
-
 
 async def insercion_objecto_redis(client_redis, objeto, session_id: str, ttl: int = None):
     """
@@ -162,29 +164,29 @@ def formateador_objeto_cacheado(objeto_cacheado: dict):
 
         elif categoria == "playa":
             objeto_formateado["duchas"] = f'{objeto_formateado["titulo"]} {objeto_cacheado.get("duchas")} tiene duchas.'
-            objeto_formateado["restauracion en la playa"] = f'{objeto_formateado["titulo"]} {objeto_cacheado.get("restauracion_en_la_playa")} tiene restauracion en la playa.'
-            objeto_formateado["accesible minusvalidos"] = f'{objeto_formateado["titulo"]} {objeto_cacheado.get("accesible_minusvalidos")} tiene acceso para minusvalidos.'
+            objeto_formateado["restauracion en la playa"] = f'{objeto_formateado["titulo"]} {bool_to_str(objeto_cacheado.get("restauracion_en_la_playa"))} tiene restauracion en la playa.'
+            objeto_formateado["accesible minusvalidos"] = f'{objeto_formateado["titulo"]} {bool_to_str(objeto_cacheado.get("accesible_minusvalidos"))} tiene acceso para minusvalidos.'
             objeto_formateado["playa piedra"] = f'{objeto_formateado["titulo"]} {objeto_cacheado.get("accesible_minusvalidos")} es un playa de piedra.'
             # Pendiente de entender la peligrosidad
             objeto_formateado["peligrosidad playa"] = objeto_cacheado.get("peligrosidad_playa")
-            objeto_formateado["parking"] = f'{objeto_formateado["titulo"]} {objeto_cacheado.get("parking")} tiene parking. {objeto_cacheado.get("descripcion_parking")}'
+            objeto_formateado["parking"] = f'{objeto_formateado["titulo"]} {bool_to_str(objeto_cacheado.get("parking"))} tiene parking. {objeto_cacheado.get("descripcion_parking")}'
 
         elif categoria == "evento":
             objeto_formateado["precio entrada"] = f'El precio de entrada es {objeto_cacheado.get("precio_entrada")}'
             objeto_formateado["mes"] = f'El evento tiene lugar en {objeto_cacheado.get("mes")}'
             objeto_formateado["web"] = f'Puede acceder a la web en el siguiente enlace: {objeto_cacheado.get("web")}'
-            objeto_formateado["parking"] = f'{objeto_formateado["titulo"]} {objeto_cacheado.get("parking")} tiene parking. {objeto_cacheado.get("descripcion_parking")}'
+            objeto_formateado["parking"] = f'{objeto_formateado["titulo"]} {bool_to_str(objeto_cacheado.get("parking"))} tiene parking. {objeto_cacheado.get("descripcion_parking")}'
 
         elif categoria == "arq":
             objeto_formateado["precio entrada"] = f'El precio de entrada es {objeto_cacheado.get("precio_entrada")}'
             objeto_formateado["horario"] = objeto_cacheado.get("horario")
-            objeto_formateado["parking"] = f'{objeto_formateado["titulo"]} {objeto_cacheado.get("parking")} tiene parking. {objeto_cacheado.get("descripcion_parking")}'
+            objeto_formateado["parking"] = f'{objeto_formateado["titulo"]} {bool_to_str(objeto_cacheado.get("parking"))} tiene parking. {objeto_cacheado.get("descripcion_parking")}'
 
         elif categoria == "natural":
             objeto_formateado["origen geologico"] = objeto_cacheado.get("origen_geologico")
-            objeto_formateado["restauracion dentro del paraje"] = f'{objeto_formateado["titulo"]} {objeto_cacheado.get("restauracion_dentro_del_paraje")} tiene restauracion dentro del paraje natural.'
-            objeto_formateado["oficina de informacion"] = f'{objeto_formateado["titulo"]} {objeto_cacheado.get("oficina_de_informacion")} tiene oficina de informacion.'
-            objeto_formateado["parking"] = f'{objeto_formateado["titulo"]} {objeto_cacheado.get("parking")} tiene parking. {objeto_cacheado.get("descripcion_parking")}'
+            objeto_formateado["restauracion dentro del paraje"] = f'{objeto_formateado["titulo"]} {bool_to_str(objeto_cacheado.get("restauracion_dentro_del_paraje"))} tiene restauracion dentro del paraje natural.'
+            objeto_formateado["oficina de informacion"] = f'{objeto_formateado["titulo"]} {bool_to_str(objeto_cacheado.get("oficina_de_informacion"))} tiene oficina de informacion.'
+            objeto_formateado["parking"] = f'{objeto_formateado["titulo"]} {bool_to_str(objeto_cacheado.get("parking"))} tiene parking. {objeto_cacheado.get("descripcion_parking")}'
 
         elif categoria == "municipio":
             objeto_formateado["oferta gastronomica"] = objeto_cacheado.get("oferta_gastronomica")
