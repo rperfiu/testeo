@@ -153,7 +153,7 @@ async def procesar_consulta(consulta: str, user_id: str):
 
     try:
         # Recuperacion conversacion de chat ---- 4 interacciones unicamente
-        conversacion = await r.lrange(f"session:{session_id}:chat", -4,-1) # EXPLORAR LA IDEA DE INCREMENTAR EN 2 MAS LAS INTERACCCIONES.
+        conversacion = await r.lrange(f"session:{session_id}:chat", -8,-1) 
         conversacion = [json.loads(m.decode("utf-8")) for m in conversacion]
 
     except Exception as e:
