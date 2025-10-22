@@ -19,12 +19,19 @@ def excel_to_geojson(path_excel: str, path_geojson: str):
         with open(path_geojson, 'r', encoding='utf-8') as f:
             geojson_data =  json.load(f)
 
-    # Extraccion de datos por paginas del excel
+    # Extraccion de datos por paginas del excel 
     pueblos = pd.read_excel(path_excel, sheet_name='Pueblos')
     playas = pd.read_excel(path_excel, sheet_name='Playas')
     eventos = pd.read_excel(path_excel, sheet_name='Eventos')
     arquitectura = pd.read_excel(path_excel, sheet_name='Arquitectura')
     parajes = pd.read_excel(path_excel, sheet_name='Paraje Natural')
+
+    # Extraccion de datos por paginas del excel ALOJAMIENTOS
+    alojamientos = pd.read_excel(path_excel, sheet_name='alojamientos_web')
+
+    # Diccionario con las fichas de alojamientos en formato markdown
+    alojamientos_markdown = alojamientos_dict_markdown(alojamientos)
+
 
     for element in geojson_data['features']:
         # Pueblos
@@ -39,6 +46,13 @@ def excel_to_geojson(path_excel: str, path_geojson: str):
             element['properties']['keywords'] = pueblos.loc[pueblos['nombre'] == element['properties']['denominacion'], 'keywords'].iloc[0]
             # Insercion recomendaciones
             element['properties']['recomendaciones'] = pueblos.loc[pueblos['nombre'] == element['properties']['denominacion'], 'recomendaciones'].iloc[0]
+            
+            # Insercion informacion turistica
+            if element["properties"]["denominacion"] in alojamientos_markdown:
+                element['properties']['informacion_turistica'] = f'La oferta turistica en {element["properties"]["denominacion"]} es la siguiente:\n\n\n{alojamientos_markdown[element["properties"]["denominacion"]]}'
+            else:
+                element['properties']['informacion_turistica'] = f'No hay alojamientos disponibles en {element["properties"]["denominacion"]}.'
+            
             
             # ---- Listas de elementos para emplear en el objeto cacheado ----
 
@@ -134,6 +148,31 @@ def excel_to_geojson(path_excel: str, path_geojson: str):
     
     return geojson_data
 
+def alojamientos_dict_markdown(alojamientos_data: pd.DataFrame) -> dict:
+    """
+    Funcion que crea un diccionario con la informacion de alojamientos en formato markdown para cada pueblo
+
+    Args:
+        alojamientos_data (pd.DataFrame): Dataframe con los datos de los alojamientos
+
+    Returns:
+        dict: Diccionario con la informacion de alojamientos en formato markdown para cada pueblo
+    """
+
+    # Seleccion de variables de alojamientos
+    alojamiento_dict = dict()
+
+    pueblos_set = set(alojamientos_data['Pueblo'].tolist())
+    
+    for pueblo in pueblos_set:
+        
+        alojamientos = alojamientos_data[alojamientos_data['Pueblo'] == pueblo].groupby(['clasificacion','tipologia','modalidad'])['plazas'].agg(['sum', 'max', 'min']).rename(columns={'sum': 'Habitaciones totales', 'max': 'Máximo de habitaciones', 'min': 'Mínimo de habitaciones'})
+        alojamientos_final = alojamientos[alojamientos['Habitaciones totales'] > 0].reset_index()
+        
+        alojamiento_dict[pueblo] = alojamientos_final.to_markdown()
+
+    return alojamiento_dict
+
 def prepare_bulk_qdrant_elastic(geojson: dict, db: str, dense_embedding_model:TextEmbedding=None, idioma: str = 'esp', index_name: str = 'la_oliva'):
 
     if idioma in ("esp", "ing"):
@@ -177,7 +216,9 @@ def prepare_bulk_qdrant_elastic(geojson: dict, db: str, dense_embedding_model:Te
                 playas_lst=list(props.get('playas_lst') or []),
                 eventos_lst=list(props.get('eventos_lst') or []),
                 arquitectura_lst=list(props.get('arquitectura_lst') or []),
-                parajes_lst=list(props.get('parajes_lst') or [])
+                parajes_lst=list(props.get('parajes_lst') or []),
+
+                informacion_turistica=props.get('informacion_turistica')
             )
             payload = payload = {
                                     k: (None if isinstance(v, float) and math.isnan(v) else v)
@@ -295,6 +336,9 @@ async def ficha_municipio_la_oliva(datos_generales_la_oliva:dict ,idioma:str = '
 
 def lista_bullet_points(lista:list):
 
+    if not lista:
+        return ""
+
     if not isinstance(lista, list):
         raise 'La lista no es de tipo list'
     # Bullet points de la lista
@@ -303,6 +347,10 @@ def lista_bullet_points(lista:list):
     return lista_formateada
 
 def str_to_bool(v):
+
+    if v is None:
+        return False
+    
     if isinstance(v, str):
         v = v.strip().lower()
         if v in ["si", "sí", "true", "1"]:
@@ -314,4 +362,6 @@ def str_to_bool(v):
 def bool_to_str(v):
     if isinstance(v, bool):
         return "sí" if v else "no"
+    elif v is None:
+        return "Desconocido"
     return v
