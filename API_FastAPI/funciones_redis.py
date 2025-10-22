@@ -162,6 +162,10 @@ def formateador_objeto_cacheado(objeto_cacheado: dict):
             objeto_formateado["arquitectura"] = (f'### 🎉 Arquitectura destacada de {objeto_formateado["titulo"]}:\n\n{lista_bullet_points(objeto_cacheado.get("arquitectura_lst"))}\n\n')
             objeto_formateado["parajes naturales"] = (f'### 🌄 Parajes naturales destacados de {objeto_formateado["titulo"]}:\n\n{lista_bullet_points(objeto_cacheado.get("parajes_lst"))}\n\n')
 
+            # Agregacion alojamientos
+            objeto_formateado["informacion turistica"] = objeto_cacheado.get("informacion_turistica")
+
+
         elif categoria == "playa":
             objeto_formateado["duchas"] = f'{objeto_formateado["titulo"]} {objeto_cacheado.get("duchas")} tiene duchas.'
             objeto_formateado["restauracion en la playa"] = f'{objeto_formateado["titulo"]} {bool_to_str(objeto_cacheado.get("restauracion_en_la_playa"))} tiene restauracion en la playa.'
