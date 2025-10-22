@@ -86,7 +86,7 @@ async def insercion_datos_ElasticS(es_client: AsyncElasticsearch, geojson_data: 
 async def deteccion_categoria_ElasticS(user_input: str):
 
     categorias = {
-        "playa": ["playa", "playas"],
+        "playa": ["playas"],
         "natural": ["parques","parque", "paisaje", "paisajes", "mirador", "miradores", "barranco", "barrancos", "cueva", "cuevas"],
         "pueblo": ["pueblo", "pueblos", "asentamientos", "asentamiento"],
         "arq": ["monumento", "monumentos", "ermita", "iglesia","museo","museos","castillo"],
@@ -216,8 +216,8 @@ async def busqueda_por_keyword_ElasticS(Elastic_client, consulta: str, idioma: s
                 coincidencia_encontrada.add(palabra) 
                 
 
-
-    print(f"🔎 Encontrados {len(titulos)} resultados para keyword '{consulta}' (coincidencia: {coincidencia_encontrada})")
+    if coincidencia_encontrada:
+        print(f"🔎 Encontrados {len(titulos)} resultados para keyword '{consulta}' (coincidencia: {coincidencia_encontrada})")
 
     return titulos, coincidencia_encontrada
     
