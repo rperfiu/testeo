@@ -7,15 +7,15 @@ import uuid
 # ======================================================
 # CONFIGURACIÓN INICIAL
 # ======================================================
-SESSION_ID = str(uuid.uuid4())
+#SESSION_ID = str(uuid.uuid4())
 ENDPOINT = "http://localhost:8000/olviaAI_STREAM_es"
 
 
 # ======================================================
 # FUNCIÓN DE STREAMING DE RESPUESTA
 # ======================================================
-def stream_response(message, user_id, history):
-    payload = {"consulta": message, "user_id": user_id}
+def stream_response(message, history):
+    payload = {"consulta": message} #, "user_id": user_id}
 
     try:
         with httpx.stream("POST", ENDPOINT, json=payload, timeout=None) as response:
@@ -87,7 +87,7 @@ def stream_response(message, user_id, history):
 # ======================================================
 # FUNCIÓN AL PULSAR UN BOTÓN
 # ======================================================
-def opcion_elegida(eleccion, user_id, history):
+def opcion_elegida(eleccion, history):
     """
     Se ejecuta cuando el usuario pulsa un botón de selección.
     Reenvía esa opción como si fuera una nueva consulta.
@@ -115,7 +115,7 @@ def opcion_elegida(eleccion, user_id, history):
     # Formatear la eleccion para que se envie una frase mas contextual en funcion de cada categoria.
     
     # Reutilizamos la función principal de stream
-    for update in stream_response(eleccion_contextual, user_id, history):
+    for update in stream_response(eleccion_contextual, history):
         yield update
 
 
@@ -125,7 +125,7 @@ def opcion_elegida(eleccion, user_id, history):
 with gr.Blocks(theme=gr.themes.Soft(), title="Chat OlivIA 🌴") as demo:
     gr.Markdown("## 🏝️ Chatbot Turístico de La Oliva\nExplora Fuerteventura con OlivIA 🧭")
 
-    user_id_box = gr.Textbox(label="👤 ID de usuario", value=SESSION_ID, interactive=False)
+    #user_id_box = gr.Textbox(label="👤 ID de usuario", value=SESSION_ID, interactive=False)
     chatbot_ui = gr.Chatbot(label="💬 Conversación", type="messages", height=450)
     msg = gr.Textbox(label="✍️ Escribe tu mensaje y presiona ENTER")
 
@@ -140,14 +140,14 @@ with gr.Blocks(theme=gr.themes.Soft(), title="Chat OlivIA 🌴") as demo:
     # 📩 Envío manual del usuario
     msg.submit(
         stream_response,
-        [msg, user_id_box, chatbot_ui],
+        [msg, chatbot_ui],
         [chatbot_ui, msg, botones_opciones]
     )
 
     # 📌 Cuando el usuario pulsa un botón
     botones_opciones.change(
         opcion_elegida,
-        [botones_opciones, user_id_box, chatbot_ui],
+        [botones_opciones, chatbot_ui],
         [chatbot_ui, msg, botones_opciones]
     )
 
