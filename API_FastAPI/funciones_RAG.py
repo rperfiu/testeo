@@ -157,11 +157,11 @@ async def orquestador_RAG(query_embedding, qdrant_client, redis_client, session_
         raise Exception(f"[Elastic] Error en deteccion de categoria: {e}")
 
     try:
-        titulos = ""
+        titulos_por_consulta = ""
         if resultado_Elastic and "hits" in resultado_Elastic and "hits" in resultado_Elastic["hits"]:
             # Solo se extraen 3 titulos para validar los titulos
             titulos_lst = [hit["_source"].get("titulo") for hit in resultado_Elastic["hits"]["hits"]][0:3]
-            titulos = titulos_lst
+            titulos_por_consulta = titulos_lst
     except Exception as e:
         raise Exception(f"Error al extraer titulos de Elastic Search: {e}")
     
@@ -178,8 +178,8 @@ async def orquestador_RAG(query_embedding, qdrant_client, redis_client, session_
         return await caso2_cache(objeto_cacheado, score)   
     
     # ---- Caso 3: Validacion de titulos ----- BOTONES
-    if titulos and not keyword_matched:
-        return await caso3_validacion(titulos,objeto_cacheado, score)
+    if titulos_por_consulta and not keyword_matched:
+        return await caso3_validacion(titulos_por_consulta,objeto_cacheado, score)
     
     # ---- Caso 4: Categoria encontrada sin cache ---- --- BOTONES
     if categoria_encontrada and objeto_cacheado is None:
