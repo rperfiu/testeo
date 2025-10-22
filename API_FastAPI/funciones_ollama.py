@@ -59,6 +59,7 @@ def extraccion_campo_objeto_cacheado(consulta: str, contexto: dict):
                 "eventos": contexto.get("eventos"),
                 "arquitectura": contexto.get("arquitectura"),
                 "parajes naturales": contexto.get("parajes naturales"),
+                "informacion turistica": contexto.get("informacion turistica"),              
             }
 
         elif categoria == "playa":
@@ -78,6 +79,7 @@ def extraccion_campo_objeto_cacheado(consulta: str, contexto: dict):
                 "historia": contexto.get("historia"),
                 "precio entrada": contexto.get("precio entrada"),
                 "mes": contexto.get("mes"),
+                "web": contexto.get("web"),
                 "ubicacion": contexto.get("ubicacion"),
             }
 
