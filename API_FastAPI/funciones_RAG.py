@@ -192,5 +192,5 @@ async def orquestador_RAG(query_embedding, qdrant_client, redis_client, session_
 
         return resultado_keyword
     
-    # ---- Caso 5: Conversar sin contexto
+    # ---- Caso 6: Conversar sin contexto
     return await caso6_conversacional(score)
