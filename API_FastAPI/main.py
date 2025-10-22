@@ -1,6 +1,7 @@
 import os
 import asyncio
 import logging
+import uuid
 import requests
 import httpx
 import redis.asyncio as aioredis
@@ -16,7 +17,7 @@ from funciones_datos import excel_to_geojson, ficha_municipio_la_oliva, logging_
 from funciones_elasticsearch import insercion_datos_ElasticS, insercion_ficha_la_oliva_Elastic
 from funciones_ollama import extraccion_campo_objeto_cacheado, olivai_response_stream, warmup_ollama_requests
 from funciones_qdrant import extraer_categorias_y_titulos, insercion_ficha_la_oliva_Qdrant, insert_qdrant_data
-from funciones_redis import borrar_objeto_redis, formateador_objeto_cacheado, guardar_bloque_conversacion, insercion_conversacion_redis, insercion_objecto_redis
+from funciones_redis import borrar_objeto_redis,  guardar_bloque_conversacion, insercion_objecto_redis
 
 from fastapi.middleware.cors import CORSMiddleware
 
@@ -288,7 +289,7 @@ async def procesar_consulta(consulta: str, user_id: str):
         try:
             system_msg = {
                 "role": "system",
-                "content": "Saluda amablemente al usuario en caso de saludo. Si no, basate en tu conocimiento sobre el Municipio de La Oliva."
+                "content": "Saluda amablemente al usuario en caso de saludo. Si no, basate en tu conocimiento sobre el Municipio de La Oliva. Si la pregunta no tiene relacion con tu conocimiento del Municipio de la Oliva, contesta amablemente que estas limitado a ese contexto."
             }
 
             print('System MSG:',system_msg)
@@ -408,7 +409,11 @@ async def olviaAI_stream_es(request: Request):
             status_code=400,
             content={"error": "Falta el campo 'consulta' en el JSON"}
         )
-    user_id = data.get("user_id", "anonimo")
+    
+    # Generacion del UUID para los usuarios y sus sesiones
+    client_ip = request.client.host or "0.0.0.0"
+    # Id con IP mas token session
+    user_id = f'{uuid.uuid5(uuid.NAMESPACE_DNS, client_ip)}'
 
     return await procesar_consulta(consulta, user_id)
 
