@@ -310,3 +310,8 @@ def str_to_bool(v):
         if v in ["no", "false", "0"]:
             return False
     return v
+
+def bool_to_str(v):
+    if isinstance(v, bool):
+        return "sí" if v else "no"
+    return v
