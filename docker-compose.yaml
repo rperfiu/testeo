@@ -35,14 +35,14 @@ services:
       - ./redis_data:/redis_data
 
   ollama:
-    image: ollama/ollama:latest
+    build:
+      context: .
+      dockerfile: olivIA_ollama.Dockerfile
     container_name: ollama_server
     ports:
       - "11434:11434"
     volumes:
       - ./ollama_data:/root/.ollama
-      - ./Arranque_ollama:/root/.ollama/arranque
-    entrypoint: ["/bin/sh", "-c", "chmod +x /root/.ollama/arranque/ollama_arranque.sh && /root/.ollama/arranque/ollama_arranque.sh"]
 
   qdrant:
     image: qdrant/qdrant:latest

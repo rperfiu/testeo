@@ -17,7 +17,7 @@ ollama pull llama3.2:3b
 
 # 4️⃣ Crea tu modelo personalizado
 echo "🧠 Creando modelo personalizado olivIA_v2 desde Modelfile..."
-ollama create olivIA_v2 -f /root/.ollama/arranque/Modelfile
+ollama create olivIA_v2 -f /root/arranque/Modelfile
 
 # 5️⃣ Mantiene el contenedor corriendo en foreground
 echo "📡 Servidor Ollama corriendo en primer plano..."
