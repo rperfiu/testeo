@@ -65,6 +65,7 @@ def extraccion_campo_objeto_cacheado(consulta: str, contexto: dict):
         elif categoria == "playa":
             palabras_clave_dict = {
                 "informacion general": contexto.get("informacion general"),
+                
                 "duchas": contexto.get("duchas"),
                 "restauracion en la playa": contexto.get("restauracion en la playa"),
                 "accesible minusvalidos": contexto.get("accesible minusvalidos"),

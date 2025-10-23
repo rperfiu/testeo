@@ -2,7 +2,7 @@ import json
 from typing import Any, Dict
 import time
 
-from funciones_datos import bool_to_str, lista_bullet_points
+from API_FastAPI.funciones_datos import bool_to_str, lista_bullet_points
 
 
 async def insercion_conversacion_redis(client_redis,session_id: str,consulta_formateada: Dict[str, Any],respuesta: Dict[str, Any]) -> None:

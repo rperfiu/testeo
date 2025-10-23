@@ -12,12 +12,12 @@ from fastapi.concurrency import run_in_threadpool
 from contextlib import asynccontextmanager
 from fastapi.responses import StreamingResponse
 
-from funciones_RAG import orquestador_RAG
-from funciones_datos import excel_to_geojson, ficha_municipio_la_oliva, logging_consultas
-from funciones_elasticsearch import insercion_datos_ElasticS, insercion_ficha_la_oliva_Elastic
-from funciones_ollama import extraccion_campo_objeto_cacheado, olivai_response_stream, warmup_ollama_requests
-from funciones_qdrant import extraer_categorias_y_titulos, insercion_ficha_la_oliva_Qdrant, insert_qdrant_data
-from funciones_redis import borrar_objeto_redis,  guardar_bloque_conversacion, insercion_objecto_redis
+from API_FastAPI.funciones_RAG import orquestador_RAG
+from API_FastAPI.funciones_datos import excel_to_geojson, ficha_municipio_la_oliva, logging_consultas
+from API_FastAPI.funciones_elasticsearch import insercion_datos_ElasticS, insercion_ficha_la_oliva_Elastic
+from API_FastAPI.funciones_ollama import extraccion_campo_objeto_cacheado, olivai_response_stream, warmup_ollama_requests
+from API_FastAPI.funciones_qdrant import extraer_categorias_y_titulos, insercion_ficha_la_oliva_Qdrant, insert_qdrant_data
+from API_FastAPI.funciones_redis import borrar_objeto_redis,  guardar_bloque_conversacion, insercion_objecto_redis
 
 from fastapi.middleware.cors import CORSMiddleware
 

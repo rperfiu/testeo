@@ -1,4 +1,4 @@
-from funciones_datos import prepare_bulk_qdrant_elastic
+from API_FastAPI.funciones_datos import prepare_bulk_qdrant_elastic
 
 import uuid
 import json

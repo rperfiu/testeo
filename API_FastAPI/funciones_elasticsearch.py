@@ -1,9 +1,7 @@
-from funciones_datos import prepare_bulk_qdrant_elastic
+from API_FastAPI.funciones_datos import prepare_bulk_qdrant_elastic
 
 from elasticsearch.helpers import async_bulk, BulkIndexError
 from elasticsearch import AsyncElasticsearch
-
-from qdrant_client import QdrantClient, models
 
 async def insercion_datos_ElasticS(es_client: AsyncElasticsearch, geojson_data: dict, idioma: str='esp', index_name: str ='la_oliva'):
 

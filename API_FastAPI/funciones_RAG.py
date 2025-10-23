@@ -1,6 +1,6 @@
-from funciones_redis import formateador_objeto_cacheado, recuperar_objeto_redis
-from funciones_elasticsearch import busqueda_por_consulta_ElasticS, busqueda_por_keyword_ElasticS, consulta_titulo_elastic, deteccion_categoria_ElasticS, busqueda_por_categoria_elastic
-from funciones_qdrant import consulta_qdrant_embedding
+from API_FastAPI.funciones_redis import formateador_objeto_cacheado, recuperar_objeto_redis
+from API_FastAPI.funciones_elasticsearch import busqueda_por_consulta_ElasticS, busqueda_por_keyword_ElasticS, consulta_titulo_elastic, deteccion_categoria_ElasticS, busqueda_por_categoria_elastic
+from API_FastAPI.funciones_qdrant import consulta_qdrant_embedding
 import json
 import random
 
