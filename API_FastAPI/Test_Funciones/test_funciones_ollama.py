@@ -12,6 +12,7 @@ class TestFuncionesOllama(unittest.TestCase):
         result = extraccion_campo_objeto_cacheado("origen geologico", contexto)
         self.assertIsInstance(result, dict)
         self.assertEqual(result["role"], "system")
+        self.assertEqual(result["content"], "Arena de origen marino.")
 
         result_no_match = extraccion_campo_objeto_cacheado("flora", contexto)
         self.assertEqual(result_no_match, "NO_HAY_PALABRA_CLAVE")
