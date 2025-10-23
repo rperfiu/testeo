@@ -11,7 +11,7 @@ sleep 5
 ollama pull llama3.2:3b
 
 # 4️ Crea tu modelo personalizado
-ollama create olivIA_v2 -f /root/.ollama/models/Modelfile
+ollama create olivIA_v2 -f /root/.ollama/arranque/Modelfile
 
 # 5️ Mantén el contenedor corriendo en foreground
 wait
