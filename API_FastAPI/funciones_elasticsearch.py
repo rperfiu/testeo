@@ -251,5 +251,6 @@ async def insercion_ficha_la_oliva_Elastic(Elastic_client: AsyncElasticsearch,fi
     
     try:
         await  Elastic_client.index(index=index_name, document=ficha_la_oliva)
+        print(f"✅ Ficha de la Oliva insertada en Elastic Search")
     except Exception as e:
         raise RuntimeError(f'Error en la insercion de la ficha de la oliva en Elastic Search {ficha_la_oliva["titulo"]}: {e}')

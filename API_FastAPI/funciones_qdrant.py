@@ -123,6 +123,7 @@ async def insercion_ficha_la_oliva_Qdrant(client, ficha_la_oliva:dict, nombre_co
                 ),
             ],
         )
+        print(f"✅ Ficha de la Oliva insertada en Qdrant")
 
     except Exception as e:
         raise RuntimeError(f'Error en la insercion de {ficha_la_oliva["titulo"]}: {e}')
