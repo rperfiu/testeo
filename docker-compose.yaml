@@ -42,7 +42,6 @@ services:
     volumes:
       - ./ollama_data:/root/.ollama
       - ./Arranque_ollama:/root/.ollama/arranque
-      #- "C:/Users/rperfiu/.ollama/models:/root/.ollama/models"
     entrypoint: ["/bin/sh", "-c", "chmod +x /root/.ollama/arranque/ollama_arranque.sh && /root/.ollama/arranque/ollama_arranque.sh"]
 
   qdrant:

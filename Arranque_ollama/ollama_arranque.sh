@@ -1,17 +1,24 @@
 #!/bin/sh
 set -e
 
-# 1️ Arranca el servidor Ollama en background
+echo "🚀 Iniciando servidor Ollama..."
+
+# 1️⃣ Arranca el servidor Ollama en segundo plano
 ollama serve &
+OLLAMA_PID=$!
 
-# 2️ Espera unos segundos a que esté listo
-sleep 5
+# 2️⃣ Espera unos segundos a que esté listo
+echo "⏳ Esperando 10 segundos para que Ollama inicie..."
+sleep 10
 
-# 3️ Descarga el modelo base
+# 3️⃣ Descarga el modelo base
+echo "⬇️  Descargando modelo base llama3.2:3b..."
 ollama pull llama3.2:3b
 
-# 4️ Crea tu modelo personalizado
+# 4️⃣ Crea tu modelo personalizado
+echo "🧠 Creando modelo personalizado olivIA_v2 desde Modelfile..."
 ollama create olivIA_v2 -f /root/.ollama/arranque/Modelfile
 
-# 5️ Mantén el contenedor corriendo en foreground
-wait
+# 5️⃣ Mantiene el contenedor corriendo en foreground
+echo "📡 Servidor Ollama corriendo en primer plano..."
+wait $OLLAMA_PID
