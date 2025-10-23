@@ -78,14 +78,6 @@ async def recuperar_objeto_redis(client_redis, session_id: str):
         # --- Convertir a JSON ---
         data = json.loads(raw)
 
-        # --- Validar timestamp ---
-        timestamp = data.get("timestamp", 0)
-        tiempo_transcurrido = time.time() - timestamp
-
-        if tiempo_transcurrido > tiempo_retencion_max:
-            print(f"Tiempo de retención superado ({tiempo_transcurrido:.1f}s) → expirado.")
-            return None
-
         return data
 
     except json.JSONDecodeError as e:
