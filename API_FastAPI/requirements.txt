@@ -4,3 +4,10 @@ requests
 redis
 fastembed
 qdrant_client
+elasticsearch==8.15.0
+aiohttp
+pandas
+pyarrow
+openpyxl
+numpy
+tabulate
