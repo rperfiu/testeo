@@ -38,28 +38,9 @@ Proyecto_Chatbot_Oliva/
 ## ▶️ Comandos más usados
 
 ### 🔹 Ejecutar todos los tests del proyecto
-```bash
-python -m unittest discover -s tests -v
-```
 
-### 🔹 Cambiar el patrón de búsqueda
 ```bash
-python -m unittest discover -s tests -p "pruebas_*.py" -v
-```
-
-### 🔹 Ejecutar un archivo de test concreto
-```bash
-python -m unittest tests.test_funciones_datos -v
-```
-
-### 🔹 Ejecutar una clase de test específica
-```bash
-python -m unittest tests.test_funciones_datos.TestFuncionesDatos -v
-```
-
-### 🔹 Ejecutar un método de test concreto
-```bash
-python -m unittest tests.test_funciones_datos.TestFuncionesDatos.test_str_to_bool -v
+python -m unittest discover -s Test_Funciones -v
 ```
 
 ---
@@ -88,39 +69,3 @@ FAILED (failures=1)
 ```
 
 ---
-
-## 🧰 Trucos útiles
-
-### 📁 Ejecutar tests desde una subcarpeta
-```bash
-cd tests
-python -m unittest discover
-```
-
-### 🚀 Mostrar solo fallos (Windows)
-```bash
-python -m unittest discover -s tests -v 2>&1 | find "FAIL"
-```
-
-### 🚀 Mostrar solo fallos (Linux/Mac)
-```bash
-python -m unittest discover -s tests -v | grep FAIL
-```
-
-### 🧩 Crear un archivo `__init__.py`
-Si tu carpeta `tests/` no tiene un `__init__.py`, añádelo vacío para garantizar que `unittest` pueda importar los módulos correctamente.
-
----
-
-## 💡 Consejo extra
-Puedes añadir este *alias* en tu `Makefile` o script de despliegue:
-
-```makefile
-test:
-	python -m unittest discover -s tests -v
-```
-
-Así podrás correr los tests simplemente con:
-```bash
-make test
-```
