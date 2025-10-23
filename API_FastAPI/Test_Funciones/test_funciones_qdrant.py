@@ -1,5 +1,5 @@
 import unittest
-from funciones_qdrant import extraer_categorias_y_titulos
+from API_FastAPI.funciones_qdrant import extraer_categorias_y_titulos
 
 class TestFuncionesQdrant(unittest.TestCase):
 

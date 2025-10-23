@@ -1,5 +1,5 @@
 import unittest
-from funciones_ollama import extraccion_campo_objeto_cacheado
+from API_FastAPI.funciones_ollama import extraccion_campo_objeto_cacheado
 
 class TestFuncionesOllama(unittest.TestCase):
 

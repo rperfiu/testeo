@@ -1,5 +1,5 @@
 import unittest
-from funciones_RAG import caso6_conversacional
+from API_FastAPI.funciones_RAG import caso6_conversacional
 
 class TestFuncionesRAG(unittest.IsolatedAsyncioTestCase):
 

@@ -1,5 +1,5 @@
 import unittest
-from funciones_datos import str_to_bool, bool_to_str, lista_bullet_points
+from API_FastAPI.funciones_datos import str_to_bool, bool_to_str, lista_bullet_points
 
 class TestFuncionesDatos(unittest.TestCase):
 

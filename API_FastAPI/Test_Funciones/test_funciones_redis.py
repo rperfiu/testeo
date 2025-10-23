@@ -1,5 +1,5 @@
 import unittest
-from funciones_redis import formateador_objeto_cacheado
+from API_FastAPI.funciones_redis import formateador_objeto_cacheado
 
 class TestFuncionesRedis(unittest.TestCase):
 
