@@ -290,7 +290,7 @@ async def procesar_consulta(consulta: str, user_id: str):
         try:
             system_msg = {
                 "role": "system",
-                "content": "Saluda amablemente al usuario en caso de saludo. Si no, basate en tu conocimiento sobre el Municipio de La Oliva. Si la pregunta no tiene relacion con tu conocimiento del Municipio de la Oliva, contesta amablemente que estas limitado a ese contexto."
+                "content": "Saluda amablemente al usuario en caso de saludo. Si no, basate en tu conocimiento sobre el Municipio de La Oliva. Si la pregunta NO tiene relacion con tu conocimiento del Municipio de la Oliva, constesta lo siguiente: Disculpe pero no puedo ayudarle con esa solicitud."
             }
 
             print('System MSG:',system_msg)
