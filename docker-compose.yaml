@@ -41,7 +41,7 @@ services:
       - "11434:11434"
     volumes:
       - ./ollama_data:/root/.ollama
-      - ./Modelfile:/root/.ollama/models
+      - ./Arranque_ollama:/root/.ollama/models
       #- "C:/Users/rperfiu/.ollama/models:/root/.ollama/models"
     entrypoint: ["/bin/sh", "-c", "chmod +x /root/.ollama/models/ollama_arranque.sh && /root/.ollama/models/ollama_arranque.sh"]
 
