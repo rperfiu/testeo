@@ -2,7 +2,7 @@ import json
 from typing import Any, Dict
 import time
 
-from API_FastAPI.funciones_datos import bool_to_str, lista_bullet_points
+from API_FastAPI.funciones_datos import bool_to_str, limpiar_json_profundo, lista_bullet_points
 
 
 async def insercion_conversacion_redis(client_redis,session_id: str,consulta_formateada: Dict[str, Any],respuesta: Dict[str, Any]) -> None:
@@ -39,6 +39,9 @@ async def insercion_objecto_redis(client_redis, objeto, session_id: str, ttl: in
     Si ya existe, solo renueva el TTL.
     """
     key = f"session:{session_id}:context"
+
+    # Limpiar objeto antes de guardar para poder resolver problemas de serializacion JSON
+    objeto = limpiar_json_profundo(objeto)
 
     # Si viene en bytes o JSON string, decodifica
     if isinstance(objeto, (bytes, bytearray)):
