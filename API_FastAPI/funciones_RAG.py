@@ -5,6 +5,7 @@ import json
 import random
 
 
+
 async def caso1_retrieval(titulo_elastic, top1, score):
     # ---- Caso 1: Alto umbral de similitud o titulo exacto en Elastic
     try:
@@ -135,6 +136,7 @@ async def caso6_conversacional(score):
 
 async def orquestador_RAG(query_embedding, qdrant_client, redis_client, session_id, consulta, Elastic_client, index_name_elastic: str ='la_oliva') -> dict:
 
+    
     # Consulta en Qdrant 
     top1, score = await consulta_qdrant_embedding(qdrant_client=qdrant_client, query_embedding=query_embedding)
     # Consultas Elastic Search
@@ -175,22 +177,22 @@ async def orquestador_RAG(query_embedding, qdrant_client, redis_client, session_
     
     # ---- Caso 2: Objeto cacheado en Redis
     if objeto_cacheado:
-        return await caso2_cache(objeto_cacheado, score)   
-    
-    # ---- Caso 3: Validacion de titulos ----- BOTONES
-    if titulos_por_consulta and not keyword_matched:
-        return await caso3_validacion(titulos_por_consulta,objeto_cacheado, score)
-    
-    # ---- Caso 4: Categoria encontrada sin cache ---- --- BOTONES
-    if categoria_encontrada and objeto_cacheado is None:
-        return await caso4_categoria_sin_objeto(categoria_encontrada, Elastic_client,index_name_elastic, score)
+        return await caso2_cache(objeto_cacheado, score)
     
     # ---- Caso 5: Búsqueda por palabra clave ---- BOTONES
-    if not categoria_encontrada and keyword_matched:
+    if keyword_matched:
 
         resultado_keyword = await caso5_keyword(titulos_keyword, keyword_matched, score)
 
         return resultado_keyword
+    
+    # ---- Caso 4: Categoria encontrada sin cache ---- --- BOTONES
+    if categoria_encontrada and objeto_cacheado is None:
+        return await caso4_categoria_sin_objeto(categoria_encontrada, Elastic_client,index_name_elastic, score)
+
+    # ---- Caso 3: Validacion de titulos ----- BOTONES
+    if titulos_por_consulta:
+        return await caso3_validacion(titulos_por_consulta,objeto_cacheado, score)   
     
     # ---- Caso 6: Conversar sin contexto
     return await caso6_conversacional(score)
