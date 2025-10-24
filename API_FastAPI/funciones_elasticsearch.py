@@ -1,4 +1,4 @@
-from API_FastAPI.funciones_datos import prepare_bulk_qdrant_elastic
+from API_FastAPI.funciones_datos import limpiar_signos, prepare_bulk_qdrant_elastic
 
 from elasticsearch.helpers import async_bulk, BulkIndexError
 from elasticsearch import AsyncElasticsearch
@@ -82,26 +82,30 @@ async def insercion_datos_ElasticS(es_client: AsyncElasticsearch, geojson_data: 
         print("BulkIndexError:", e.errors)
 
 async def deteccion_categoria_ElasticS(user_input: str):
+    """
+    Detecta si la consulta hace referencia a una categoría general (playas, pueblos, eventos, etc.)
+    comparando palabra por palabra.
+    """
+    # 🔹 Limpieza del texto
+    texto = limpiar_signos(user_input.lower())
+    palabras = texto.split()
 
     categorias = {
-        "playa": ["playas"],
-        "natural": ["parques","parque", "paisaje", "paisajes", "mirador", "miradores", "barranco", "barrancos", "cueva", "cuevas"],
-        "pueblo": ["pueblo", "pueblos", "asentamientos", "asentamiento"],
-        "arq": ["monumento", "monumentos", "ermita", "iglesia","museo","museos","castillo"],
-        "evento": ["evento", "eventos", "fiesta", "fiestas", "feria", "ferias"]
-
+        "playa": ["playa", "playas"],
+        "natural": ["parque", "parques", "paisaje", "paisajes", "mirador", "miradores", "barranco", "barrancos", "cueva", "cuevas", "paraje", "parajes"],
+        "pueblo": ["pueblo", "pueblos", "asentamiento", "asentamientos"],
+        "arq": ["monumento", "monumentos", "museo", "museos", "castillo", "edificios"],
+        "evento": ["evento", "eventos", "fiesta", "fiestas", "feria", "ferias", "festival", "festivales"]
     }
-    
-    filtro_categoria = None
-    user_input_lower = user_input.lower()
 
-    # Busqueda de palabra clave en la consulta del usuario
-    for categoria, keywords in categorias.items():
-        if any(keyword in user_input_lower for keyword in keywords):
-            filtro_categoria = categoria
-            break
+    # 🔍 Buscamos coincidencias palabra por palabra
+    for palabra in palabras:
+        for categoria, keywords in categorias.items():
+            if palabra in keywords:
+                print(f"✅ Categoria '{categoria}' detectada por palabra '{palabra}'")
+                return categoria
 
-    return filtro_categoria
+    return None
 
 async def busqueda_por_consulta_ElasticS(Elastic_client: AsyncElasticsearch, user_input: str, fields=None, categoria_encontrada=None, umbral_score=11, idioma: str='esp', index_name: str ='la_oliva'):
 
