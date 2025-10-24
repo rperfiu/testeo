@@ -14,7 +14,7 @@ from contextlib import asynccontextmanager
 from fastapi.responses import StreamingResponse
 
 from API_FastAPI.funciones_RAG import orquestador_RAG
-from API_FastAPI.funciones_datos import excel_to_geojson, ficha_municipio_la_oliva, logging_consultas
+from API_FastAPI.funciones_datos import excel_to_geojson, ficha_municipio_la_oliva, limpiar_signos, logging_consultas
 from API_FastAPI.funciones_elasticsearch import insercion_datos_ElasticS, insercion_ficha_la_oliva_Elastic
 from API_FastAPI.funciones_ollama import extraccion_campo_objeto_cacheado, olivai_response_stream, warmup_ollama_requests
 from API_FastAPI.funciones_qdrant import extraer_categorias_y_titulos, insercion_ficha_la_oliva_Qdrant, insert_qdrant_data
@@ -116,7 +116,8 @@ async def lifespan(app: FastAPI):
     print("👋 FastAPI apagándose…")
 
 async def procesar_consulta(consulta: str, user_id: str):
-    
+    # Se limpia la consulta de signos innecesarios
+    consulta = limpiar_signos(consulta)
     # session_id 
     try:
         session_id = f"{user_id}"
@@ -169,6 +170,7 @@ async def procesar_consulta(consulta: str, user_id: str):
     # Botones -> Chat
     if RAG_behaviour == 'Retrieval':
         try:
+            print(respuesta_orquestrador['json_payload'])
             respuesta_orquestrador["RAG_behaviour"] = "Contextual"
             # Se formatea el objeto para que se almacene en redis con el formato correcto
             await insercion_objecto_redis(r, respuesta_orquestrador, session_id)
@@ -290,7 +292,7 @@ async def procesar_consulta(consulta: str, user_id: str):
         try:
             system_msg = {
                 "role": "system",
-                "content": "Saluda amablemente al usuario en caso de saludo. Si no, basate en tu conocimiento sobre el Municipio de La Oliva. Si la pregunta NO tiene relacion con tu conocimiento del Municipio de la Oliva, constesta lo siguiente: Disculpe pero no puedo ayudarle con esa solicitud."
+                "content": "Saluda amablemente al usuario en caso de saludo. Si no, basate en tu conocimiento sobre el Municipio de La Oliva en Fuerteventura."
             }
 
             print('System MSG:',system_msg)
