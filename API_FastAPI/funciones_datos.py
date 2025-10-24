@@ -4,6 +4,7 @@ import os
 import uuid
 import numpy as np
 import math
+import re
 
 from qdrant_client import  models
 
@@ -26,13 +27,7 @@ def excel_to_geojson(path_excel: str, path_geojson: str):
     arquitectura = pd.read_excel(path_excel, sheet_name='Arquitectura')
     parajes = pd.read_excel(path_excel, sheet_name='Paraje Natural')
 
-    # Extraccion de datos por paginas del excel ALOJAMIENTOS
-    alojamientos = pd.read_excel(path_excel, sheet_name='alojamientos_web')
-
-    # Diccionario con las fichas de alojamientos en formato markdown
-    alojamientos_markdown = alojamientos_dict_markdown(alojamientos)
-
-
+    
     for element in geojson_data['features']:
         # Pueblos
         if element['properties']['denominacion'] in list(pueblos['nombre']):
@@ -48,12 +43,8 @@ def excel_to_geojson(path_excel: str, path_geojson: str):
             element['properties']['recomendaciones'] = pueblos.loc[pueblos['nombre'] == element['properties']['denominacion'], 'recomendaciones'].iloc[0]
             
             # Insercion informacion turistica
-            if element["properties"]["denominacion"] in alojamientos_markdown:
-                element['properties']['informacion_turistica'] = f'La oferta turistica en {element["properties"]["denominacion"]} es la siguiente:\n\n\n{alojamientos_markdown[element["properties"]["denominacion"]]}'
-            else:
-                element['properties']['informacion_turistica'] = f'No hay alojamientos disponibles en {element["properties"]["denominacion"]}.'
-            
-            
+            element['properties']['informacion_turistica'] = f'Explore la oferta turistica de {element["properties"]["denominacion"]} visitando el mapa de nuestra web: LINK_POR_PUEBLO'
+
             # ---- Listas de elementos para emplear en el objeto cacheado ----
 
             # Playas dentro del pueblo
@@ -64,7 +55,6 @@ def excel_to_geojson(path_excel: str, path_geojson: str):
             element['properties']['arquitectura_lst'] = arquitectura[arquitectura['pueblo']== element['properties']['denominacion']]['nombre'].tolist()
             # Paraje Natural dentro del pueblo
             element['properties']['parajes_lst'] = parajes[parajes['pueblo']== element['properties']['denominacion']]['nombre'].tolist()
-
         # Playas
         elif element['properties']['denominacion'] in list(playas['nombre']):
             # Insercion resumen_informativo
@@ -85,8 +75,6 @@ def excel_to_geojson(path_excel: str, path_geojson: str):
             element['properties']['peligrosidad_playa'] = playas.loc[playas['nombre'] == element['properties']['denominacion'], 'peligrosidad_playa'].iloc[0]
             # Insercion keywords
             element['properties']['keywords'] = playas.loc[playas['nombre'] == element['properties']['denominacion'], 'keywords'].iloc[0]
-            
-
         # Eventos
         elif element['properties']['denominacion'] in list(eventos['nombre']):
             # Insercion resumen_informativo
@@ -107,7 +95,6 @@ def excel_to_geojson(path_excel: str, path_geojson: str):
             element['properties']['keywords'] = eventos.loc[eventos['nombre'] == element['properties']['denominacion'], 'keywords'].iloc[0]
             # Insercion keywords
             element['properties']['horario'] = eventos.loc[eventos['nombre'] == element['properties']['denominacion'], 'horario'].iloc[0]
-            
         # Arquitectura
         elif element['properties']['denominacion'] in list(arquitectura['nombre']):
             # Insercion resumen_informativo
@@ -124,7 +111,6 @@ def excel_to_geojson(path_excel: str, path_geojson: str):
             element['properties']['parking_descripcion'] = arquitectura.loc[arquitectura['nombre'] == element['properties']['denominacion'], 'parking_descripcion'].iloc[0]
             # Insercion keywords
             element['properties']['keywords'] = arquitectura.loc[arquitectura['nombre'] == element['properties']['denominacion'], 'keywords'].iloc[0]
-            
         # Paraje Natural
         elif element['properties']['denominacion'] in list(parajes['nombre']):
             # Insercion resumen_informativo
@@ -145,33 +131,14 @@ def excel_to_geojson(path_excel: str, path_geojson: str):
             element['properties']['restauracion_dentro_del_paraje'] = parajes.loc[parajes['nombre'] == element['properties']['denominacion'], 'restauracion_dentro_del_paraje'].iloc[0]
             # Insercion keywords
             element['properties']['keywords'] = parajes.loc[parajes['nombre'] == element['properties']['denominacion'], 'keywords'].iloc[0]
+
+    # Limpieza de alojamientos, se manejaran desde el mapa en la web
+    geojson_data['features'] = [
+        f for f in geojson_data['features']
+        if f['properties'].get('categoria') != 'alo'
+    ]
     
     return geojson_data
-
-def alojamientos_dict_markdown(alojamientos_data: pd.DataFrame) -> dict:
-    """
-    Funcion que crea un diccionario con la informacion de alojamientos en formato markdown para cada pueblo
-
-    Args:
-        alojamientos_data (pd.DataFrame): Dataframe con los datos de los alojamientos
-
-    Returns:
-        dict: Diccionario con la informacion de alojamientos en formato markdown para cada pueblo
-    """
-
-    # Seleccion de variables de alojamientos
-    alojamiento_dict = dict()
-
-    pueblos_set = set(alojamientos_data['Pueblo'].tolist())
-    
-    for pueblo in pueblos_set:
-        
-        alojamientos = alojamientos_data[alojamientos_data['Pueblo'] == pueblo].groupby(['clasificacion','tipologia','modalidad'])['plazas'].agg(['sum', 'max', 'min']).rename(columns={'sum': 'Habitaciones totales', 'max': 'Máximo de habitaciones', 'min': 'Mínimo de habitaciones'})
-        alojamientos_final = alojamientos[alojamientos['Habitaciones totales'] > 0].reset_index()
-        
-        alojamiento_dict[pueblo] = alojamientos_final.to_markdown()
-
-    return alojamiento_dict
 
 def prepare_bulk_qdrant_elastic(geojson: dict, db: str, dense_embedding_model:TextEmbedding=None, idioma: str = 'esp', index_name: str = 'la_oliva'):
 
@@ -185,6 +152,8 @@ def prepare_bulk_qdrant_elastic(geojson: dict, db: str, dense_embedding_model:Te
 
     for feature in geojson['features']:
         props = feature['properties']
+        
+
         try:
             # ----- Construcción del payload -----
             payload = dict(
@@ -286,51 +255,44 @@ def logging_consultas(file_path: str, consulta, similitud_coseno: float, RAG_beh
 
 async def ficha_municipio_la_oliva(datos_generales_la_oliva:dict ,idioma:str = 'esp'):
 
+    if idioma == 'esp':
 
-    resumen_informativo = (
-    "La Oliva es un municipio situado en el norte de Fuerteventura, provincia de Las Palmas, Canarias, "
-    "y es el segundo más extenso de la isla, con 356 km² y unos 28,000 habitantes. "
-    "Incluye poblaciones como Corralejo, El Cotillo y la Isla de Lobos, contando con parajes naturales destacados "
-    "como el Parque Natural de las Dunas de Corralejo y la Montaña de Tindaya. "
-    "Su economía tradicional se basó en la agricultura y ganadería, aunque hoy predominan el turismo y la restauración. "
-    "Fue capital insular entre 1834 y 1860 y conserva patrimonio como la Casa de los Coroneles. "
-    "Dentro del municipio se han identificado y clasificado como 'siete maravillas', distintas categorías que destacan "
-    "por su relevancia cultural, histórica y natural:\n\n"
-    f"Arquitectura: La Oliva conserva {len(datos_generales_la_oliva['arq'])} elementos arquitectónicos.\n\n"
-    f"Eventos: El municipio celebra {len(datos_generales_la_oliva['evento'])} eventos.\n\n"
-    f"Paisajes Naturales: El patrimonio medioambiental de La Oliva incluye {len(datos_generales_la_oliva['natural'])} enclaves.\n\n"
-    f"Playas: La costa del municipio cuenta con {len(datos_generales_la_oliva['playa'])} playas.\n\n"
-    f"Pueblos: En el término municipal se localizan {len(datos_generales_la_oliva['pueblo'])} pueblos.\n\n"
-    f"Alojamientos: La oferta turística incluye {len(datos_generales_la_oliva['alo'])} alojamientos."
-    )
+        resumen_informativo = (
+        "La Oliva es un municipio situado en el norte de Fuerteventura, provincia de Las Palmas, Canarias, "
+        "y es el segundo más extenso de la isla, con 356 km² y unos 28,000 habitantes. "
+        "Incluye poblaciones como Corralejo, El Cotillo y la Isla de Lobos, contando con parajes naturales destacados "
+        "como el Parque Natural de las Dunas de Corralejo y la Montaña de Tindaya. "
+        "Su economía tradicional se basó en la agricultura y ganadería, aunque hoy predominan el turismo y la restauración. "
+        "Fue capital insular entre 1834 y 1860 y conserva patrimonio como la Casa de los Coroneles. "
+        )
 
-    
-    
-    historia = """
-    La Oliva surgió tras la conquista de Fuerteventura en 1405, siendo inicialmente un asentamiento agrícola vinculado a los acebuches (olivos silvestres).
-    En el siglo XVIII alcanzó importancia militar y política con la llegada de los Coroneles, que fijaron su residencia en la Casa de los Coroneles.
-    Fue capital insular de 1834 a 1860, perdiendo luego protagonismo frente a Puerto de Cabras por la caída del sistema señorial y la emigración.
-    """
+        
+        
+        historia = """
+        La Oliva surgió tras la conquista de Fuerteventura en 1405, siendo inicialmente un asentamiento agrícola vinculado a los acebuches (olivos silvestres).
+        En el siglo XVIII alcanzó importancia militar y política con la llegada de los Coroneles, que fijaron su residencia en la Casa de los Coroneles.
+        Fue capital insular de 1834 a 1860, perdiendo luego protagonismo frente a Puerto de Cabras por la caída del sistema señorial y la emigración.
+        """
 
-    oferta_gastronomica = """La oferta gastronómica de La Oliva destaca por platos tradicionales como la carne de cabra, el pescado local (vieja, cherne, corvina) y mariscos frescos.
-    Se acompaña de papas arrugadas con mojo y queso majorero, símbolo de la isla."""
+        oferta_gastronomica = """La oferta gastronómica de La Oliva destaca por platos tradicionales como la carne de cabra, el pescado local (vieja, cherne, corvina) y mariscos frescos.
+        Se acompaña de papas arrugadas con mojo y queso majorero, símbolo de la isla."""
 
-    recomendaciones = """
-    Para una visita a La Oliva, se recomienda empezar por el casco histórico, visitando la Casa de los Coroneles y la Iglesia de Nuestra Señora de la Candelaria,
-    claves para conocer la historia local. No hay que perderse el Museo del Grano en la Casa de la Cilla y el Centro de Arte Canario.
-    Excursiones al Parque Natural de las Dunas de Corralejo y la Montaña Tindaya ofrecen contacto con la naturaleza. 
-    En El Cotillo, sus playas y el mercado artesanal del atardecer son imperdibles. Además, la gastronomía local se vive en sus restaurantes con platos típicos y eventos gastronómicos anuales."""
+        recomendaciones = """
+        Para una visita a La Oliva, se recomienda empezar por el casco histórico, visitando la Casa de los Coroneles y la Iglesia de Nuestra Señora de la Candelaria,
+        claves para conocer la historia local. No hay que perderse el Museo del Grano en la Casa de la Cilla y el Centro de Arte Canario.
+        Excursiones al Parque Natural de las Dunas de Corralejo y la Montaña Tindaya ofrecen contacto con la naturaleza. 
+        En El Cotillo, sus playas y el mercado artesanal del atardecer son imperdibles. Además, la gastronomía local se vive en sus restaurantes con platos típicos y eventos gastronómicos anuales."""
 
-    ficha_LA_OLIVA = {
-            "categoria": "Municipio",
-            "titulo": "Municipio de La Oliva",
-            "resumen_informativo" : resumen_informativo,
-            "historia" : historia,
-            "oferta_gastronomica" : oferta_gastronomica,
-            "recomendaciones" : recomendaciones,
-            "enlace_maps": "https://www.google.com/maps/place/La+Oliva,+Las+Palmas/@28.6098745,-13.9510586,11z",
-            "globalid" : str(uuid.uuid4())
-            }
+        ficha_LA_OLIVA = {
+                "categoria": "Municipio",
+                "titulo": "Municipio de La Oliva",
+                "resumen_informativo" : resumen_informativo,
+                "historia" : historia,
+                "oferta_gastronomica" : oferta_gastronomica,
+                "recomendaciones" : recomendaciones,
+                "enlace_maps": "https://www.google.com/maps/place/La+Oliva,+Las+Palmas/@28.6098745,-13.9510586,11z",
+                "globalid" : str(uuid.uuid4())
+                }
     
     return ficha_LA_OLIVA
 
@@ -365,3 +327,32 @@ def bool_to_str(v):
     elif v is None:
         return "Desconocido"
     return v
+
+def limpiar_json_profundo(obj):
+    """Convierte cualquier valor no serializable (NaN, np.int64, UUID, etc.) en algo seguro."""
+    if isinstance(obj, dict):
+        return {k: limpiar_json_profundo(v) for k, v in obj.items()}
+    elif isinstance(obj, list):
+        return [limpiar_json_profundo(v) for v in obj]
+    elif isinstance(obj, (np.integer, np.int64, np.int32)):
+        return int(obj)
+    elif isinstance(obj, (np.floating, np.float64, np.float32)):
+        return float(obj) if not math.isnan(obj) else None
+    elif isinstance(obj, (uuid.UUID,)):
+        return str(obj)
+    elif isinstance(obj, (bytes, bytearray)):
+        return obj.decode("utf-8", errors="ignore")
+    else:
+        return obj
+
+def limpiar_signos(texto: str) -> str:
+    """
+    Elimina signos de puntuación, interrogación, exclamación y caracteres especiales
+    dejando solo letras, números y espacios.
+    No elimina tildes ni la letra ñ.
+    """
+    # Sustituye cualquier carácter que NO sea letra, número, espacio o vocal acentuada
+    texto_limpio = re.sub(r"[^\w\sáéíóúÁÉÍÓÚñÑ]", "", texto)
+    # Elimina espacios duplicados
+    texto_limpio = re.sub(r"\s+", " ", texto_limpio)
+    return texto_limpio.strip()
