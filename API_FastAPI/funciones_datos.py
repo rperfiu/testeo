@@ -253,7 +253,7 @@ def logging_consultas(file_path: str, consulta, similitud_coseno: float, RAG_beh
         # Guardar sobrescribiendo (se mantiene todo el histórico)
         df_all.to_parquet(file_path, engine="pyarrow", index=False)
 
-async def ficha_municipio_la_oliva(datos_generales_la_oliva:dict ,idioma:str = 'esp'):
+async def ficha_municipio_la_oliva(idioma:str = 'esp'):
 
     if idioma == 'esp':
 
@@ -267,7 +267,6 @@ async def ficha_municipio_la_oliva(datos_generales_la_oliva:dict ,idioma:str = '
         )
 
         
-        
         historia = """
         La Oliva surgió tras la conquista de Fuerteventura en 1405, siendo inicialmente un asentamiento agrícola vinculado a los acebuches (olivos silvestres).
         En el siglo XVIII alcanzó importancia militar y política con la llegada de los Coroneles, que fijaron su residencia en la Casa de los Coroneles.
@@ -278,10 +277,54 @@ async def ficha_municipio_la_oliva(datos_generales_la_oliva:dict ,idioma:str = '
         Se acompaña de papas arrugadas con mojo y queso majorero, símbolo de la isla."""
 
         recomendaciones = """
-        Para una visita a La Oliva, se recomienda empezar por el casco histórico, visitando la Casa de los Coroneles y la Iglesia de Nuestra Señora de la Candelaria,
-        claves para conocer la historia local. No hay que perderse el Museo del Grano en la Casa de la Cilla y el Centro de Arte Canario.
-        Excursiones al Parque Natural de las Dunas de Corralejo y la Montaña Tindaya ofrecen contacto con la naturaleza. 
-        En El Cotillo, sus playas y el mercado artesanal del atardecer son imperdibles. Además, la gastronomía local se vive en sus restaurantes con platos típicos y eventos gastronómicos anuales."""
+        Para una visita a La Oliva, se recomienda comenzar por el casco histórico, donde destacan la Casa de los Coroneles (actualmente cerrada sin fecha de reapertura) y la Iglesia de Nuestra Señora de la Candelaria,
+        lugares esenciales para conocer la historia local. También merece la pena visitar el Museo del Grano, ubicado en la Casa de la Cilla, el Centro de Arte Canario y el aljibe del veneno y la redonda.
+
+        Las excursiones al Parque Natural de las Dunas de Corralejo y a la Montaña de Tindaya permiten disfrutar del contacto directo con la naturaleza. 
+        
+        En El Cotillo, sus playas y el mercado artesanal al atardecer son paradas imprescindibles. Además, la gastronomía local puede disfrutarse en los restaurantes del municipio,
+        que ofrecen platos típicos y participan en eventos gastronómicos anuales.        
+        """
+        ficha_LA_OLIVA = {
+                "categoria": "Municipio",
+                "titulo": "Municipio de La Oliva",
+                "resumen_informativo" : resumen_informativo,
+                "historia" : historia,
+                "oferta_gastronomica" : oferta_gastronomica,
+                "recomendaciones" : recomendaciones,
+                "enlace_maps": "https://www.google.com/maps/place/La+Oliva,+Las+Palmas/@28.6098745,-13.9510586,11z",
+                "globalid" : str(uuid.uuid4())
+                }
+    
+    elif idioma == 'ing':
+
+        resumen_informativo = (
+        "La Oliva is a municipality located in the north of Fuerteventura, in the province of Las Palmas, Canary Islands, "
+        "and it is the second largest on the island, with an area of 356 km² and around 28,000 inhabitants. "
+        "It includes towns such as Corralejo, El Cotillo, and Lobos Island, and features remarkable natural sites "
+        "such as the Corralejo Dunes Natural Park and Mount Tindaya. "
+        "Its traditional economy was based on agriculture and livestock farming, although today tourism and hospitality predominate. "
+        "It served as the islands capital between 1834 and 1860 and preserves heritage landmarks such as the House of the Colonels."
+        )
+ 
+        historia = """
+        La Oliva emerged after the conquest of Fuerteventura in 1405, initially as an agricultural settlement linked to wild olive trees (acebuches).
+        In the 18th century, it gained military and political importance with the arrival of the Colonels, who established their residence in the House of the Colonels.
+        It served as the island's capital from 1834 to 1860, later losing prominence to Puerto de Cabras due to the decline of the feudal system and emigration.
+        """
+
+        oferta_gastronomica = """La Oliva's gastronomy stands out for traditional dishes such as goat meat, local fish (parrotfish, wreckfish, croaker), and fresh seafood.
+        It is accompanied by wrinkled potatoes with mojo sauce and Majorero cheese, a symbol of the island."""
+
+        recomendaciones = """
+        For a visit to La Oliva, it is recommended to start in the historic center, where landmarks such as the House of the Colonels (currently closed with no reopening date) and the Church of Our Lady of Candelaria stand out,
+        essential places to learn about local history. It is also worth visiting the Grain Museum, located in the Casa de la Cilla, the Canarian Art Center, and the Aljibe del Veneno and La Redonda sites.
+
+        Excursions to the Corralejo Dunes Natural Park and Mount Tindaya offer the chance to enjoy direct contact with nature.
+
+        In El Cotillo, its beaches and the evening craft market are must-see stops. In addition, local gastronomy can be enjoyed in the municipality's restaurants,
+        which offer traditional dishes and take part in annual culinary events.
+        """
 
         ficha_LA_OLIVA = {
                 "categoria": "Municipio",
@@ -293,6 +336,7 @@ async def ficha_municipio_la_oliva(datos_generales_la_oliva:dict ,idioma:str = '
                 "enlace_maps": "https://www.google.com/maps/place/La+Oliva,+Las+Palmas/@28.6098745,-13.9510586,11z",
                 "globalid" : str(uuid.uuid4())
                 }
+
     
     return ficha_LA_OLIVA
 
