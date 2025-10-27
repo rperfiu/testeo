@@ -95,10 +95,8 @@ async def lifespan(app: FastAPI):
     
     # --- Generacion e insercion de la Ficha de la Oliva en base a los datos insertados
     print('📥 Insertando ficha de La Oliva')
-    # Extraccion del diccionario para rellenar la ficha
-    la_oliva_dict = await extraer_categorias_y_titulos(QDRANT_client)
     
-    ficha_oliva = await  ficha_municipio_la_oliva(la_oliva_dict)
+    ficha_oliva = await  ficha_municipio_la_oliva()
 
     await insercion_ficha_la_oliva_Qdrant(QDRANT_client,
                                           ficha_oliva)
