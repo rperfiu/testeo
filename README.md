@@ -18,6 +18,7 @@ El sistema combina la generación de lenguaje natural mediante **Ollama** (model
 ## 🧩 Arquitectura general
 
 ![Diagrama](./Diagrama_Chatbot.drawio)
+# TODO: A completar una vez se finalice el desarrollo (Diagrama del proyecto)
 
 **Componentes principales:**
 - **FastAPI** → API principal que orquesta las consultas y sirve el modelo.
@@ -177,6 +178,8 @@ Los `user_id` se generan mediante `uuid5` a partir de la IP del cliente y no per
 
 ## 🧪 Pruebas de rendimiento
 
+# TODO: Terminar los test y adjuntarlos en el readme al terminar el desarrollo.
+
 El proyecto incluye scripts de estrés y concurrencia:
 - `locustfile.py`  
 - `fastapi_health_cookie.jmx`  
@@ -200,8 +203,7 @@ Estas herramientas permiten medir el rendimiento y la escalabilidad de la API.
 
 ---
 
-## 📚 Autor y créditos
+## 📚 Autor
 
-Proyecto desarrollado por **Roi Perfiu**  
-📧 *roi.perfiu@example.com*  
-💼 [LinkedIn](https://www.linkedin.com/in/roi-perfiu) *(opcional)*
+Proyecto desarrollado por **Roi Pereira Fiuza**  
+📧 *perfiu@gesplan.es*  
