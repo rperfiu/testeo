@@ -3,7 +3,7 @@
 ![FastAPI](https://img.shields.io/badge/FastAPI-0.115.0-009688?logo=fastapi)
 ![Python](https://img.shields.io/badge/Python-3.11-blue?logo=python)
 ![Docker](https://img.shields.io/badge/Dockerized-Yes-0db7ed?logo=docker)
-![License](https://img.shields.io/badge/License-MIT-green)
+![License: CC BY-NC-ND 4.0](https://img.shields.io/badge/License-CC%20)
 ![LLM](https://img.shields.io/badge/Model-Llama3.2--1B--Instruct-orange)
 
 ## 📍 Descripción general
