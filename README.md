@@ -3,7 +3,7 @@
 ![FastAPI](https://img.shields.io/badge/FastAPI-0.115.0-009688?logo=fastapi)
 ![Python](https://img.shields.io/badge/Python-3.11-blue?logo=python)
 ![Docker](https://img.shields.io/badge/Dockerized-Yes-0db7ed?logo=docker)
-![License: CC BY-NC-ND 4.0](https://img.shields.io/badge/License-CC%20)
+[![License: CC BY-NC-ND 4.0](https://img.shields.io/badge/License-CC_BY--NC--ND_4.0-lightgrey.svg)](https://creativecommons.org/licenses/by-nc-nd/4.0/)
 ![LLM](https://img.shields.io/badge/Model-Llama3.2--1B--Instruct-orange)
 
 ## 📍 Descripción general
@@ -206,4 +206,4 @@ Estas herramientas permiten medir el rendimiento y la escalabilidad de la API.
 ## 📚 Autor
 
 Proyecto desarrollado por **Roi Pereira Fiuza**  
-📧 *perfiu@gesplan.es*  
+📧 *rperfiu@gesplan.es*  
