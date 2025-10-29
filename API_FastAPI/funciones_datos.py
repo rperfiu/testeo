@@ -69,7 +69,7 @@ def excel_to_geojson(path_excel: str, path_geojson: str):
 
     # Idioma
     idiomas_target = ["esp", "ing","ale", "fra"]
-    
+
     for idioma in idiomas_target: 
 
         # Creacion de la copia para que geojson no se sobreescriba
@@ -196,7 +196,7 @@ def excel_to_geojson(path_excel: str, path_geojson: str):
     
     return geojson_data_idiomas
 
-def prepare_bulk_qdrant_elastic(geojson: dict, db: str, dense_embedding_model:TextEmbedding=None, idioma: str = 'esp', index_name: str = 'la_oliva'):
+def prepare_bulk_qdrant_elastic(geojson: dict, db: str, idioma: str, dense_embedding_model:TextEmbedding=None, index_name: str = 'la_oliva'):
 
     """
     Prepara los datos de un objeto GeoJSON para su inserción masiva en **Qdrant** o **Elasticsearch**.
@@ -270,6 +270,9 @@ def prepare_bulk_qdrant_elastic(geojson: dict, db: str, dense_embedding_model:Te
     """
 
     idioma = validador_idioma(idioma)
+
+    # Nombre de la base de datos
+    index_name = f"{index_name}_{idioma}"
 
     qdrant_points = []
     elastic_actions = []
@@ -349,7 +352,7 @@ def prepare_bulk_qdrant_elastic(geojson: dict, db: str, dense_embedding_model:Te
 
     return qdrant_points, elastic_actions
 
-def logging_consultas(file_path: str, consulta, similitud_coseno: float, RAG_behaviour: str, user_id:str=None, idioma: str='esp'):
+def logging_consultas(file_path: str, consulta, similitud_coseno: float, RAG_behaviour: str, idioma:str, user_id:str=None):
 
     """
     Registra consultas de usuario y sus metadatos en un archivo de log en formato Parquet.
@@ -434,7 +437,7 @@ def logging_consultas(file_path: str, consulta, similitud_coseno: float, RAG_beh
         # Guardar sobrescribiendo (se mantiene todo el histórico)
         df_all.to_parquet(file_path, engine="pyarrow", index=False)
 
-async def ficha_municipio_la_oliva(idioma:str = 'esp'):
+async def ficha_municipio_la_oliva(idioma:str):
 
     """
     Genera la ficha informativa del municipio de **La Oliva** en diferentes idiomas.
@@ -701,7 +704,7 @@ def lista_bullet_points(lista:list):
 
     return lista_formateada
 
-def str_to_bool(v, idioma: str = 'esp'):
+def str_to_bool(v):
     """
     Convierte un valor en su representación booleana equivalente (solo en español).
 
@@ -740,9 +743,6 @@ def str_to_bool(v, idioma: str = 'esp'):
         >>> str_to_bool(1)
         1  # valor no modificado al no ser una cadena
     """
-    idioma = validador_idioma(idioma)
-    if idioma != "esp":
-        raise ValueError("Esta función solo admite entradas en español (idioma='esp').")
 
     if v is None:
         return False
@@ -756,7 +756,7 @@ def str_to_bool(v, idioma: str = 'esp'):
 
     return v
 
-def bool_to_str(v, idioma: str = 'esp'):
+def bool_to_str(v, idioma: str ):
     """
     Convierte un valor booleano en su representación textual según el idioma indicado.
 
@@ -939,3 +939,440 @@ def validador_idioma(idioma:str):
         return idioma
     else:
         raise ValueError(f"Idioma incorrecto, idiomas validos: {idiomas_validos}")
+    
+def formateo_objeto_cacheado_esp(objeto_cacheado: dict, categoria: str, idioma: str) -> dict:
+    """
+    Formatea un objeto cacheado en idioma **español (ESP)** según su categoría,
+    generando un diccionario listo para enviar al frontend.
+
+    Esta función organiza, limpia y da formato al contenido proveniente del contexto
+    cacheado (por ejemplo, desde Redis o Qdrant), adaptando los campos relevantes según
+    la categoría de la entidad (pueblo, playa, evento, etc.).
+
+    Además, construye una lista ``campos_interes`` con los nombres de los campos que
+    contienen información útil para la interacción con el usuario o la generación
+    de opciones en el frontend.
+
+    :param objeto_cacheado: Objeto original recuperado desde Redis o Qdrant.
+    :type objeto_cacheado: dict
+    :param categoria: Categoría de la entidad (``'pueblo'``, ``'playa'``, ``'evento'``, ``'arq'``, ``'natural'`` o ``'municipio'``).
+    :type categoria: str
+    :param idioma: Idioma en que se desea formatear los textos booleanos (por compatibilidad con `bool_to_str`).
+    :type idioma: str
+
+    :returns: Diccionario con la información formateada y la lista ``campos_interes``.
+    :rtype: dict
+    """
+
+    objeto_formateado = {}
+    # --- Comunes a todas las categorías ---
+    objeto_formateado["titulo"] = objeto_cacheado.get("titulo")
+    objeto_formateado["informacion general"] = objeto_cacheado.get("resumen_informativo")
+    objeto_formateado["historia"] = objeto_cacheado.get("historia")
+    objeto_formateado["ubicacion"] = objeto_cacheado.get("enlace_maps")
+    objeto_formateado["categoria"] = categoria
+
+    # --- Por categoría ---
+    if categoria == "pueblo":
+        objeto_formateado["oferta gastronomica"] = objeto_cacheado.get("oferta_gastronomica")
+        objeto_formateado["recomendaciones"] = (
+            f'### ✨ Principales recomendaciones de {objeto_formateado["titulo"]}:\n\n'
+            f'{lista_bullet_points(objeto_cacheado.get("recomendaciones").split(";"))}\n\n'
+        )
+        objeto_formateado["playas"] = (
+            f'### 🏝️ Playas destacadas de {objeto_formateado["titulo"]}:\n\n'
+            f'{lista_bullet_points(objeto_cacheado.get("playas_lst"))}\n\n'
+        )
+        objeto_formateado["eventos"] = (
+            f'### 🎉 Eventos destacados de {objeto_formateado["titulo"]}:\n\n'
+            f'{lista_bullet_points(objeto_cacheado.get("eventos_lst"))}\n\n'
+        )
+        objeto_formateado["arquitectura"] = (
+            f'### 🏛️ Arquitectura destacada de {objeto_formateado["titulo"]}:\n\n'
+            f'{lista_bullet_points(objeto_cacheado.get("arquitectura_lst"))}\n\n'
+        )
+        objeto_formateado["parajes naturales"] = (
+            f'### 🌄 Parajes naturales destacados de {objeto_formateado["titulo"]}:\n\n'
+            f'{lista_bullet_points(objeto_cacheado.get("parajes_lst"))}\n\n'
+        )
+        objeto_formateado["informacion turistica"] = objeto_cacheado.get("informacion_turistica")
+
+    elif categoria == "playa":
+        objeto_formateado["duchas"] = f'{objeto_formateado["titulo"]} {objeto_cacheado.get("duchas")} tiene duchas.'
+        objeto_formateado["restauracion en la playa"] = (
+            f'{objeto_formateado["titulo"]} {bool_to_str(objeto_cacheado.get("restauracion_en_la_playa"), idioma)} tiene restauracion en la playa.'
+        )
+        objeto_formateado["accesible minusvalidos"] = (
+            f'{objeto_formateado["titulo"]} {bool_to_str(objeto_cacheado.get("accesible_minusvalidos"), idioma)} tiene acceso para minusválidos.'
+        )
+        objeto_formateado["playa piedra"] = f'{objeto_formateado["titulo"]} {objeto_cacheado.get("accesible_minusvalidos")} es una playa de piedra.'
+        objeto_formateado["peligrosidad playa"] = objeto_cacheado.get("peligrosidad_playa")
+        objeto_formateado["parking"] = (
+            f'{objeto_formateado["titulo"]} {bool_to_str(objeto_cacheado.get("parking"), idioma)} tiene parking. {objeto_cacheado.get("descripcion_parking")}'
+        )
+
+    elif categoria == "evento":
+        objeto_formateado["precio entrada"] = f'El precio de entrada es {objeto_cacheado.get("precio_entrada")}'
+        objeto_formateado["mes"] = f'El evento tiene lugar en {objeto_cacheado.get("mes")}'
+        objeto_formateado["web"] = f'Puede acceder a la web en el siguiente enlace: {objeto_cacheado.get("web")}'
+        objeto_formateado["parking"] = (
+            f'{objeto_formateado["titulo"]} {bool_to_str(objeto_cacheado.get("parking"), idioma)} tiene parking. {objeto_cacheado.get("descripcion_parking")}'
+        )
+
+    elif categoria == "arq":
+        objeto_formateado["precio entrada"] = f'El precio de entrada es {objeto_cacheado.get("precio_entrada")}'
+        objeto_formateado["horario"] = objeto_cacheado.get("horario")
+        objeto_formateado["parking"] = (
+            f'{objeto_formateado["titulo"]} {bool_to_str(objeto_cacheado.get("parking"), idioma)} tiene parking. {objeto_cacheado.get("descripcion_parking")}'
+        )
+
+    elif categoria == "natural":
+        objeto_formateado["origen geologico"] = objeto_cacheado.get("origen_geologico")
+        objeto_formateado["restauracion dentro del paraje"] = (
+            f'{objeto_formateado["titulo"]} {bool_to_str(objeto_cacheado.get("restauracion_dentro_del_paraje"), idioma)} tiene restauracion dentro del paraje natural.'
+        )
+        objeto_formateado["oficina de informacion"] = (
+            f'{objeto_formateado["titulo"]} {bool_to_str(objeto_cacheado.get("oficina_de_informacion"), idioma)} tiene oficina de información.'
+        )
+        objeto_formateado["parking"] = (
+            f'{objeto_formateado["titulo"]} {bool_to_str(objeto_cacheado.get("parking"), idioma)} tiene parking. {objeto_cacheado.get("descripcion_parking")}'
+        )
+
+    elif categoria == "municipio":
+        objeto_formateado["oferta gastronomica"] = objeto_cacheado.get("oferta_gastronomica")
+        objeto_formateado["recomendaciones"] = objeto_cacheado.get("recomendaciones")
+
+    # --- Generar campos_interes ---
+    campos_interes = [k for k, v in objeto_formateado.items() if v not in (None, "", [], {})]
+    campos_interes = [campo for campo in campos_interes if campo not in ['titulo', 'categoria']]
+    objeto_formateado["campos_interes"] = campos_interes
+
+    return objeto_formateado
+
+def formateo_objeto_cacheado_ing(objeto_cacheado: dict, categoria: str, idioma: str) -> dict:
+    """
+    Formatea un objeto cacheado en idioma **inglés (ING)** según su categoría,
+    generando un diccionario listo para enviar al frontend.
+
+    Esta función organiza, limpia y da formato al contenido proveniente del contexto
+    cacheado (por ejemplo, desde Redis o Qdrant), adaptando los campos relevantes según
+    la categoría de la entidad (village, beach, event, etc.).
+
+    Además, construye una lista ``campos_interes`` con los nombres de los campos que
+    contienen información útil para la interacción con el usuario o la generación
+    de opciones en el frontend.
+
+    :param objeto_cacheado: Objeto original recuperado desde Redis o Qdrant.
+    :type objeto_cacheado: dict
+    :param categoria: Categoría de la entidad (``'pueblo'``, ``'playa'``, ``'evento'``, ``'arq'``, ``'natural'`` o ``'municipio'``).
+    :type categoria: str
+    :param idioma: Idioma en que se desea formatear los textos booleanos (por compatibilidad con `bool_to_str`).
+    :type idioma: str
+
+    :returns: Diccionario con la información formateada y la lista ``campos_interes``.
+    :rtype: dict
+    """
+
+    objeto_formateado = {}
+    # --- Comunes a todas las categorías ---
+    objeto_formateado["title"] = objeto_cacheado.get("titulo")
+    objeto_formateado["general information"] = objeto_cacheado.get("resumen_informativo")
+    objeto_formateado["history"] = objeto_cacheado.get("historia")
+    objeto_formateado["location"] = objeto_cacheado.get("enlace_maps")
+    objeto_formateado["category"] = categoria
+
+    # --- Por categoría ---
+    if categoria == "pueblo":
+        objeto_formateado["gastronomic offer"] = objeto_cacheado.get("oferta_gastronomica")
+        objeto_formateado["recommendations"] = (
+            f'### ✨ Main recommendations for {objeto_formateado["title"]}:\n\n'
+            f'{lista_bullet_points(objeto_cacheado.get("recomendaciones").split(";"))}\n\n'
+        )
+        objeto_formateado["beaches"] = (
+            f'### 🏝️ Featured beaches in {objeto_formateado["title"]}:\n\n'
+            f'{lista_bullet_points(objeto_cacheado.get("playas_lst"))}\n\n'
+        )
+        objeto_formateado["events"] = (
+            f'### 🎉 Featured events in {objeto_formateado["title"]}:\n\n'
+            f'{lista_bullet_points(objeto_cacheado.get("eventos_lst"))}\n\n'
+        )
+        objeto_formateado["architecture"] = (
+            f'### 🏛️ Featured architecture in {objeto_formateado["title"]}:\n\n'
+            f'{lista_bullet_points(objeto_cacheado.get("arquitectura_lst"))}\n\n'
+        )
+        objeto_formateado["natural areas"] = (
+            f'### 🌄 Featured natural areas in {objeto_formateado["title"]}:\n\n'
+            f'{lista_bullet_points(objeto_cacheado.get("parajes_lst"))}\n\n'
+        )
+        objeto_formateado["tourist information"] = objeto_cacheado.get("informacion_turistica")
+
+    elif categoria == "playa":
+        objeto_formateado["showers"] = f'{objeto_formateado["title"]} {objeto_cacheado.get("duchas")} has showers.'
+        objeto_formateado["beach restaurants"] = (
+            f'{objeto_formateado["title"]} {bool_to_str(objeto_cacheado.get("restauracion_en_la_playa"), idioma)} has restaurants on the beach.'
+        )
+        objeto_formateado["wheelchair access"] = (
+            f'{objeto_formateado["title"]} {bool_to_str(objeto_cacheado.get("accesible_minusvalidos"), idioma)} has wheelchair access.'
+        )
+        objeto_formateado["rocky beach"] = f'{objeto_formateado["title"]} {objeto_cacheado.get("accesible_minusvalidos")} is a rocky beach.'
+        objeto_formateado["beach danger level"] = objeto_cacheado.get("peligrosidad_playa")
+        objeto_formateado["parking"] = (
+            f'{objeto_formateado["title"]} {bool_to_str(objeto_cacheado.get("parking"), idioma)} has parking. {objeto_cacheado.get("descripcion_parking")}'
+        )
+
+    elif categoria == "evento":
+        objeto_formateado["entry fee"] = f'The entry fee is {objeto_cacheado.get("precio_entrada")}'
+        objeto_formateado["month"] = f'The event takes place in {objeto_cacheado.get("mes")}'
+        objeto_formateado["website"] = f'You can visit the website here: {objeto_cacheado.get("web")}'
+        objeto_formateado["parking"] = (
+            f'{objeto_formateado["title"]} {bool_to_str(objeto_cacheado.get("parking"), idioma)} has parking. {objeto_cacheado.get("descripcion_parking")}'
+        )
+
+    elif categoria == "arq":
+        objeto_formateado["entry fee"] = f'The entry fee is {objeto_cacheado.get("precio_entrada")}'
+        objeto_formateado["opening hours"] = objeto_cacheado.get("horario")
+        objeto_formateado["parking"] = (
+            f'{objeto_formateado["title"]} {bool_to_str(objeto_cacheado.get("parking"), idioma)} has parking. {objeto_cacheado.get("descripcion_parking")}'
+        )
+
+    elif categoria == "natural":
+        objeto_formateado["geological origin"] = objeto_cacheado.get("origen_geologico")
+        objeto_formateado["restaurant inside the park"] = (
+            f'{objeto_formateado["title"]} {bool_to_str(objeto_cacheado.get("restauracion_dentro_del_paraje"), idioma)} has a restaurant inside the natural area.'
+        )
+        objeto_formateado["information office"] = (
+            f'{objeto_formateado["title"]} {bool_to_str(objeto_cacheado.get("oficina_de_informacion"), idioma)} has an information office.'
+        )
+        objeto_formateado["parking"] = (
+            f'{objeto_formateado["title"]} {bool_to_str(objeto_cacheado.get("parking"), idioma)} has parking. {objeto_cacheado.get("descripcion_parking")}'
+        )
+
+    elif categoria == "municipio":
+        objeto_formateado["gastronomic offer"] = objeto_cacheado.get("oferta_gastronomica")
+        objeto_formateado["recommendations"] = objeto_cacheado.get("recomendaciones")
+
+    # --- Generate campos_interes ---
+    campos_interes = [k for k, v in objeto_formateado.items() if v not in (None, "", [], {})]
+    campos_interes = [campo for campo in campos_interes if campo not in ['title', 'category']]
+    objeto_formateado["campos_interes"] = campos_interes  # Se mantiene en español para el frontend
+
+    return objeto_formateado
+
+def formateo_objeto_cacheado_fra(objeto_cacheado: dict, categoria: str, idioma: str) -> dict:
+    """
+    Formatea un objeto cacheado en idioma **francés (FRA)** según su categoría,
+    generando un diccionario listo para enviar al frontend.
+
+    Esta función organiza, limpia y da formato al contenido proveniente del contexto
+    cacheado (por ejemplo, desde Redis o Qdrant), adaptando los campos relevantes según
+    la categoría de la entidad (village, plage, événement, etc.).
+
+    Además, construye una lista ``campos_interes`` con los nombres de los campos que
+    contienen información útil para la interacción con el usuario o la generación
+    de opciones en el frontend.
+
+    :param objeto_cacheado: Objeto original recuperado desde Redis o Qdrant.
+    :type objeto_cacheado: dict
+    :param categoria: Categoría de la entidad (``'pueblo'``, ``'playa'``, ``'evento'``, ``'arq'``, ``'natural'`` o ``'municipio'``).
+    :type categoria: str
+    :param idioma: Idioma en que se desea formatear los textos booleanos (por compatibilidad con `bool_to_str`).
+    :type idioma: str
+
+    :returns: Diccionario con la información formateada y la lista ``campos_interes``.
+    :rtype: dict
+    """
+
+    objeto_formateado = {}
+    # --- Comunes a todas las categorías ---
+    objeto_formateado["titre"] = objeto_cacheado.get("titulo")
+    objeto_formateado["informations générales"] = objeto_cacheado.get("resumen_informativo")
+    objeto_formateado["histoire"] = objeto_cacheado.get("historia")
+    objeto_formateado["emplacement"] = objeto_cacheado.get("enlace_maps")
+    objeto_formateado["catégorie"] = categoria
+
+    # --- Por categoría ---
+    if categoria == "pueblo":
+        objeto_formateado["offre gastronomique"] = objeto_cacheado.get("oferta_gastronomica")
+        objeto_formateado["recommandations"] = (
+            f'### ✨ Principales recommandations pour {objeto_formateado["titre"]} :\n\n'
+            f'{lista_bullet_points(objeto_cacheado.get("recomendaciones").split(";"))}\n\n'
+        )
+        objeto_formateado["plages"] = (
+            f'### 🏝️ Plages emblématiques de {objeto_formateado["titre"]} :\n\n'
+            f'{lista_bullet_points(objeto_cacheado.get("playas_lst"))}\n\n'
+        )
+        objeto_formateado["événements"] = (
+            f'### 🎉 Événements notables à {objeto_formateado["titre"]} :\n\n'
+            f'{lista_bullet_points(objeto_cacheado.get("eventos_lst"))}\n\n'
+        )
+        objeto_formateado["architecture"] = (
+            f'### 🏛️ Architecture remarquable à {objeto_formateado["titre"]} :\n\n'
+            f'{lista_bullet_points(objeto_cacheado.get("arquitectura_lst"))}\n\n'
+        )
+        objeto_formateado["zones naturelles"] = (
+            f'### 🌄 Espaces naturels remarquables autour de {objeto_formateado["titre"]} :\n\n'
+            f'{lista_bullet_points(objeto_cacheado.get("parajes_lst"))}\n\n'
+        )
+        objeto_formateado["informations touristiques"] = objeto_cacheado.get("informacion_turistica")
+
+    elif categoria == "playa":
+        objeto_formateado["douches"] = f'{objeto_formateado["titre"]} {objeto_cacheado.get("duchas")} dispose de douches.'
+        objeto_formateado["restaurants sur la plage"] = (
+            f'{objeto_formateado["titre"]} {bool_to_str(objeto_cacheado.get("restauracion_en_la_playa"), idioma)} dispose de restaurants sur la plage.'
+        )
+        objeto_formateado["accès handicapés"] = (
+            f'{objeto_formateado["titre"]} {bool_to_str(objeto_cacheado.get("accesible_minusvalidos"), idioma)} est accessible aux personnes à mobilité réduite.'
+        )
+        objeto_formateado["plage rocheuse"] = f'{objeto_formateado["titre"]} {objeto_cacheado.get("accesible_minusvalidos")} est une plage rocheuse.'
+        objeto_formateado["niveau de danger de la plage"] = objeto_cacheado.get("peligrosidad_playa")
+        objeto_formateado["parking"] = (
+            f'{objeto_formateado["titre"]} {bool_to_str(objeto_cacheado.get("parking"), idioma)} dispose d’un parking. {objeto_cacheado.get("descripcion_parking")}'
+        )
+
+    elif categoria == "evento":
+        objeto_formateado["prix d’entrée"] = f'Le prix d’entrée est {objeto_cacheado.get("precio_entrada")}'
+        objeto_formateado["mois"] = f'L’événement a lieu en {objeto_cacheado.get("mes")}'
+        objeto_formateado["site web"] = f'Vous pouvez consulter le site web ici : {objeto_cacheado.get("web")}'
+        objeto_formateado["parking"] = (
+            f'{objeto_formateado["titre"]} {bool_to_str(objeto_cacheado.get("parking"), idioma)} dispose d’un parking. {objeto_cacheado.get("descripcion_parking")}'
+        )
+
+    elif categoria == "arq":
+        objeto_formateado["prix d’entrée"] = f'Le prix d’entrée est {objeto_cacheado.get("precio_entrada")}'
+        objeto_formateado["horaires d’ouverture"] = objeto_cacheado.get("horario")
+        objeto_formateado["parking"] = (
+            f'{objeto_formateado["titre"]} {bool_to_str(objeto_cacheado.get("parking"), idioma)} dispose d’un parking. {objeto_cacheado.get("descripcion_parking")}'
+        )
+
+    elif categoria == "natural":
+        objeto_formateado["origine géologique"] = objeto_cacheado.get("origen_geologico")
+        objeto_formateado["restaurant dans le parc"] = (
+            f'{objeto_formateado["titre"]} {bool_to_str(objeto_cacheado.get("restauracion_dentro_del_paraje"), idioma)} dispose d’un restaurant dans la zone naturelle.'
+        )
+        objeto_formateado["bureau d’information"] = (
+            f'{objeto_formateado["titre"]} {bool_to_str(objeto_cacheado.get("oficina_de_informacion"), idioma)} dispose d’un bureau d’information.'
+        )
+        objeto_formateado["parking"] = (
+            f'{objeto_formateado["titre"]} {bool_to_str(objeto_cacheado.get("parking"), idioma)} dispose d’un parking. {objeto_cacheado.get("descripcion_parking")}'
+        )
+
+    elif categoria == "municipio":
+        objeto_formateado["offre gastronomique"] = objeto_cacheado.get("oferta_gastronomica")
+        objeto_formateado["recommandations"] = objeto_cacheado.get("recomendaciones")
+
+    # --- Générer les "champs d’intérêt" ---
+    campos_interes = [k for k, v in objeto_formateado.items() if v not in (None, "", [], {})]
+    campos_interes = [campo for campo in campos_interes if campo not in ['titre', 'catégorie']]
+    objeto_formateado["campos_interes"] = campos_interes  # Conservée en espagnol pour le frontend
+
+    return objeto_formateado
+
+def formateo_objeto_cacheado_ale(objeto_cacheado: dict, categoria: str, idioma: str) -> dict:
+    """
+    Formatea un objeto cacheado en idioma **alemán (ALE)** según su categoría,
+    generando un diccionario listo para enviar al frontend.
+
+    Esta función organiza, limpia y da formato al contenido proveniente del contexto
+    cacheado (por ejemplo, desde Redis o Qdrant), adaptando los campos relevantes según
+    la categoría de la entidad (Dorf, Strand, Veranstaltung, etc.).
+
+    Además, construye una lista ``campos_interes`` con los nombres de los campos que
+    contienen información útil para la interacción con el usuario o la generación
+    de opciones en el frontend.
+
+    :param objeto_cacheado: Objeto original recuperado desde Redis o Qdrant.
+    :type objeto_cacheado: dict
+    :param categoria: Categoría de la entidad (``'pueblo'``, ``'playa'``, ``'evento'``, ``'arq'``, ``'natural'`` o ``'municipio'``).
+    :type categoria: str
+    :param idioma: Idioma en que se desea formatear los textos booleanos (por compatibilidad con `bool_to_str`).
+    :type idioma: str
+
+    :returns: Diccionario con la información formateada y la lista ``campos_interes``.
+    :rtype: dict
+    """
+
+    objeto_formateado = {}
+    # --- Comunes a todas las categorías ---
+    objeto_formateado["titel"] = objeto_cacheado.get("titulo")
+    objeto_formateado["allgemeine informationen"] = objeto_cacheado.get("resumen_informativo")
+    objeto_formateado["geschichte"] = objeto_cacheado.get("historia")
+    objeto_formateado["standort"] = objeto_cacheado.get("enlace_maps")
+    objeto_formateado["kategorie"] = categoria
+
+    # --- Por categoría ---
+    if categoria == "pueblo":
+        objeto_formateado["gastronomisches angebot"] = objeto_cacheado.get("oferta_gastronomica")
+        objeto_formateado["empfehlungen"] = (
+            f'### ✨ Wichtige Empfehlungen für {objeto_formateado["titel"]}:\n\n'
+            f'{lista_bullet_points(objeto_cacheado.get("recomendaciones").split(";"))}\n\n'
+        )
+        objeto_formateado["strände"] = (
+            f'### 🏝️ Beliebte Strände in {objeto_formateado["titel"]}:\n\n'
+            f'{lista_bullet_points(objeto_cacheado.get("playas_lst"))}\n\n'
+        )
+        objeto_formateado["veranstaltungen"] = (
+            f'### 🎉 Wichtige Veranstaltungen in {objeto_formateado["titel"]}:\n\n'
+            f'{lista_bullet_points(objeto_cacheado.get("eventos_lst"))}\n\n'
+        )
+        objeto_formateado["architektur"] = (
+            f'### 🏛️ Bemerkenswerte Architektur in {objeto_formateado["titel"]}:\n\n'
+            f'{lista_bullet_points(objeto_cacheado.get("arquitectura_lst"))}\n\n'
+        )
+        objeto_formateado["natürliche gebiete"] = (
+            f'### 🌄 Bedeutende Naturgebiete in der Nähe von {objeto_formateado["titel"]}:\n\n'
+            f'{lista_bullet_points(objeto_cacheado.get("parajes_lst"))}\n\n'
+        )
+        objeto_formateado["touristische informationen"] = objeto_cacheado.get("informacion_turistica")
+
+    elif categoria == "playa":
+        objeto_formateado["duschen"] = f'{objeto_formateado["titel"]} {objeto_cacheado.get("duchas")} verfügt über Duschen.'
+        objeto_formateado["restaurants am strand"] = (
+            f'{objeto_formateado["titel"]} {bool_to_str(objeto_cacheado.get("restauracion_en_la_playa"), idioma)} verfügt über Restaurants am Strand.'
+        )
+        objeto_formateado["barrierefreier zugang"] = (
+            f'{objeto_formateado["titel"]} {bool_to_str(objeto_cacheado.get("accesible_minusvalidos"), idioma)} ist barrierefrei zugänglich.'
+        )
+        objeto_formateado["steinstrand"] = f'{objeto_formateado["titel"]} {objeto_cacheado.get("accesible_minusvalidos")} ist ein Steinstrand.'
+        objeto_formateado["gefahrenstufe des strandes"] = objeto_cacheado.get("peligrosidad_playa")
+        objeto_formateado["parkplatz"] = (
+            f'{objeto_formateado["titel"]} {bool_to_str(objeto_cacheado.get("parking"), idioma)} verfügt über einen Parkplatz. {objeto_cacheado.get("descripcion_parking")}'
+        )
+
+    elif categoria == "evento":
+        objeto_formateado["eintrittspreis"] = f'Der Eintrittspreis beträgt {objeto_cacheado.get("precio_entrada")}'
+        objeto_formateado["monat"] = f'Das Ereignis findet im Monat {objeto_cacheado.get("mes")} statt.'
+        objeto_formateado["webseite"] = f'Sie können die Website hier besuchen: {objeto_cacheado.get("web")}'
+        objeto_formateado["parkplatz"] = (
+            f'{objeto_formateado["titel"]} {bool_to_str(objeto_cacheado.get("parking"), idioma)} verfügt über einen Parkplatz. {objeto_cacheado.get("descripcion_parking")}'
+        )
+
+    elif categoria == "arq":
+        objeto_formateado["eintrittspreis"] = f'Der Eintrittspreis beträgt {objeto_cacheado.get("precio_entrada")}'
+        objeto_formateado["öffnungszeiten"] = objeto_cacheado.get("horario")
+        objeto_formateado["parkplatz"] = (
+            f'{objeto_formateado["titel"]} {bool_to_str(objeto_cacheado.get("parking"), idioma)} verfügt über einen Parkplatz. {objeto_cacheado.get("descripcion_parking")}'
+        )
+
+    elif categoria == "natural":
+        objeto_formateado["geologischer ursprung"] = objeto_cacheado.get("origen_geologico")
+        objeto_formateado["restaurant im park"] = (
+            f'{objeto_formateado["titel"]} {bool_to_str(objeto_cacheado.get("restauracion_dentro_del_paraje"), idioma)} verfügt über ein Restaurant im Naturgebiet.'
+        )
+        objeto_formateado["informationsbüro"] = (
+            f'{objeto_formateado["titel"]} {bool_to_str(objeto_cacheado.get("oficina_de_informacion"), idioma)} verfügt über ein Informationsbüro.'
+        )
+        objeto_formateado["parkplatz"] = (
+            f'{objeto_formateado["titel"]} {bool_to_str(objeto_cacheado.get("parking"), idioma)} verfügt über einen Parkplatz. {objeto_cacheado.get("descripcion_parking")}'
+        )
+
+    elif categoria == "municipio":
+        objeto_formateado["gastronomisches angebot"] = objeto_cacheado.get("oferta_gastronomica")
+        objeto_formateado["empfehlungen"] = objeto_cacheado.get("recomendaciones")
+
+    # --- Generar campos_interes ---
+    campos_interes = [k for k, v in objeto_formateado.items() if v not in (None, "", [], {})]
+    campos_interes = [campo for campo in campos_interes if campo not in ['titel', 'kategorie']]
+    objeto_formateado["campos_interes"] = campos_interes  # Se mantiene en español para coherencia con el frontend
+
+    return objeto_formateado
+

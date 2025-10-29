@@ -13,11 +13,11 @@ from fastapi.concurrency import run_in_threadpool
 from contextlib import asynccontextmanager
 from fastapi.responses import StreamingResponse
 
-from API_FastAPI.funciones_RAG import orquestador_RAG
+from API_FastAPI.funciones_RAG import orquestador_RAG, extraccion_campo_objeto_cacheado
 from API_FastAPI.funciones_datos import excel_to_geojson, ficha_municipio_la_oliva, limpiar_signos, logging_consultas
 from API_FastAPI.funciones_elasticsearch import insercion_datos_ElasticS, insercion_ficha_la_oliva_Elastic
-from API_FastAPI.funciones_ollama import extraccion_campo_objeto_cacheado, olivai_response_stream, warmup_ollama_requests
-from API_FastAPI.funciones_qdrant import extraer_categorias_y_titulos, insercion_ficha_la_oliva_Qdrant, insert_qdrant_data
+from API_FastAPI.funciones_ollama import olivai_response_stream, warmup_ollama_requests
+from API_FastAPI.funciones_qdrant import  insercion_ficha_la_oliva_Qdrant, insert_qdrant_data
 from API_FastAPI.funciones_redis import borrar_objeto_redis,  guardar_bloque_conversacion, insercion_objecto_redis
 
 from fastapi.middleware.cors import CORSMiddleware
@@ -56,10 +56,10 @@ dense_embedding_model = TextEmbedding(model_name=encoder_name)
 # Modelo usado
 modelo_ollama = "olivIA_v2:latest"
 
-# Extraccion de datos del Geojson en donde encontramos las fichas.
-#with open('./inventario_web.geojson', 'r', encoding='utf-8') as f:
-    #geojson_data = json.load(f)
-# Insercion de datos de excel al geojson para enriquecimiento de este.    
+# Idiomas del validos
+idiomas_lst = ['esp', 'ing', 'ale', 'fra']
+
+# Insercion de datos del excel al geojson para enriquecimiento de este mediante idiomas.   
 geojson_data = excel_to_geojson('/app/datos/Datos_Chatbot_La_Oliva.xlsx','/app/datos/inventario_web.geojson')
 
 # Iniciar los modelos al arrancar la API
@@ -82,28 +82,23 @@ async def lifespan(app: FastAPI):
                                  OLLAMA_PORT=OLLAMA_PORT,
                                  model=modelo_ollama)
 
-    # --- Insercion de datos en Qdrant a partir del geo_json ---
-    print('📥 Insertando datos en Qdrant')
-    await insert_qdrant_data(QDRANT_client,
-                             dense_embedding_model,
-                             geojson_data)
-    
-    print('📥 Insertando datos en Elastic Search')
-    await insercion_datos_ElasticS(ELASTIC_client,
-                                   geojson_data,
-                                   idioma='esp')
-    
-    # --- Generacion e insercion de la Ficha de la Oliva en base a los datos insertados
-    print('📥 Insertando ficha de La Oliva')
-    
-    ficha_oliva = await  ficha_municipio_la_oliva()
+    for idioma in idiomas_lst:
+        # Seleccion de los datos en funcion del idioma
+        geojson_idioma = geojson_data[idioma]
 
-    await insercion_ficha_la_oliva_Qdrant(QDRANT_client,
-                                          ficha_oliva)
-    
-    await insercion_ficha_la_oliva_Elastic(ELASTIC_client,
-                                           ficha_oliva,
-                                           idioma='esp')
+        # --- Insercion de datos en Qdrant a partir del geo_json por idioma ---
+        print(f'📥 Insertando datos en Qdrant ({idioma})')
+        await insert_qdrant_data(QDRANT_client, dense_embedding_model, geojson_idioma, idioma)
+        
+        print(f'📥 Insertando datos en Elastic Search ({idioma})')
+        await insercion_datos_ElasticS(ELASTIC_client, geojson_idioma, idioma)
+        
+        # --- Generacion e insercion de la Ficha de la Oliva en base a los datos insertados
+        print(f'📥 Insertando ficha de La Oliva ({idioma})')
+
+        await insercion_ficha_la_oliva_Qdrant(QDRANT_client, idioma)
+
+        await insercion_ficha_la_oliva_Elastic(ELASTIC_client, idioma)
     
     
     
@@ -113,7 +108,8 @@ async def lifespan(app: FastAPI):
     # 🔑 Aquí se ejecuta al cerrar la API
     print("👋 FastAPI apagándose…")
 
-async def procesar_consulta(consulta: str, user_id: str):
+async def procesar_consulta(consulta: str, user_id: str, idioma: str):
+
     # Se limpia la consulta de signos innecesarios
     consulta = limpiar_signos(consulta)
     # session_id 
@@ -135,7 +131,8 @@ async def procesar_consulta(consulta: str, user_id: str):
                                          redis_client=r,
                                          session_id=session_id,
                                          consulta=consulta,
-                                         Elastic_client=ELASTIC_client)
+                                         Elastic_client=ELASTIC_client,
+                                         idioma=idioma)
         
         RAG_behaviour = respuesta_orquestrador.get("RAG_behaviour")
 
@@ -147,7 +144,7 @@ async def procesar_consulta(consulta: str, user_id: str):
         return JSONResponse(status_code=400, content={"error": f"Problema en la consulta a Qdrant --{e}"})
     
     try:
-        logging_consultas('/app/datos/log_consultas.parquet',consulta, respuesta_orquestrador['score'], respuesta_orquestrador['RAG_behaviour'], user_id)
+        logging_consultas('/app/datos/log_consultas.parquet',consulta, respuesta_orquestrador['score'], respuesta_orquestrador['RAG_behaviour'], idioma, user_id)
     except Exception as e:
         print(f'Error en el logging de consultas : {e}')
         return JSONResponse(status_code=400, content={"error": f"Problema en el logging de consultas --{e}"})
@@ -171,7 +168,10 @@ async def procesar_consulta(consulta: str, user_id: str):
             print(respuesta_orquestrador['json_payload'])
             respuesta_orquestrador["RAG_behaviour"] = "Contextual"
             # Se formatea el objeto para que se almacene en redis con el formato correcto
-            await insercion_objecto_redis(r, respuesta_orquestrador, session_id)
+            try:
+                await insercion_objecto_redis(r, respuesta_orquestrador, session_id, idioma)
+            except Exception as e:
+                return JSONResponse(status_code=400, content={"error": f"Problema en la insercion del objeto en Retrieval --{e}"})
             # Asegurarse de que hay opciones
             opciones = respuesta_orquestrador.get("opciones")
             texto = f"¿Qué quiere saber sobre {titulo}? Seleccione una opcion:"
@@ -221,9 +221,7 @@ async def procesar_consulta(consulta: str, user_id: str):
     elif RAG_behaviour == 'Contextual':
         try:
             # --- Extrae el campo correspondiente del objeto cacheado ---
-            respuesta_contextualizada = extraccion_campo_objeto_cacheado(
-                consulta, contexto=respuesta_orquestrador['json_payload']
-            )
+            respuesta_contextualizada = extraccion_campo_objeto_cacheado(consulta, contexto=respuesta_orquestrador['json_payload'], idioma=idioma)
 
             # 🧩 Si no encaja ninguna palabra clave, se reinicia el flujo internamente
             if respuesta_contextualizada in ["NO_HAY_PALABRA_CLAVE", "NO_HAY_CONTENIDO"]:
@@ -233,7 +231,7 @@ async def procesar_consulta(consulta: str, user_id: str):
                 print("⚠️ Reiniciando flujo internamente tras borrar el contexto")
 
                 # 🔁 Reejecuta el flujo directamente sin HTTP ni Request manual
-                return await procesar_consulta(consulta, user_id)
+                return await procesar_consulta(consulta, user_id, idioma)
 
             # --- Si sí hay palabra clave, preparamos la respuesta ---
             opciones = respuesta_orquestrador.get("opciones")
@@ -260,6 +258,7 @@ async def procesar_consulta(consulta: str, user_id: str):
             return StreamingResponse(botones_event_generator(respuesta_botones), media_type="application/json")
 
         except Exception as e:
+            print(f"❌ Error interno en CASO 2: {repr(e)}")
             return JSONResponse(
                 status_code=400,
                 content={"error": f"Problema en la seccion Contextual --{e}"}
@@ -405,6 +404,9 @@ async def olviaAI_stream_es(request: Request):
     
     # Verificacion de que el body del JSON posee consulta
     consulta = data.get("consulta")
+    
+    # Como valor default, idioma español.
+    idioma = str(data.get("idioma", "esp"))
     if not consulta:
         return JSONResponse(
             status_code=400,
@@ -416,7 +418,7 @@ async def olviaAI_stream_es(request: Request):
     # Id con IP mas token session
     user_id = f'{uuid.uuid5(uuid.NAMESPACE_DNS, client_ip)}'
 
-    return await procesar_consulta(consulta, user_id)
+    return await procesar_consulta(consulta, user_id, idioma)
 
     
 

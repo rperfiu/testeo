@@ -1,19 +1,81 @@
 import asyncio
-import unicodedata
 import requests
 import httpx
 import json
 
 
 async def warmup_ollama_requests(OLLAMA_HOST, OLLAMA_PORT, model: str, prompt: str = "warmup", retries: int = 10, backoff_sec: float = 1.0):
-    """Funcion para la primera ejecucion de ollama el modelo se quede siempre activo"""
+    """
+    Realiza una llamada de *warm-up* al servidor **Ollama** para mantener un modelo cargado en memoria.
+
+    Esta función envía una petición de tipo ``/api/generate`` al servidor de Ollama, 
+    con el objetivo de mantener el modelo indicado activo y evitar tiempos de arranque 
+    prolongados en las primeras solicitudes.  
+
+    Si la conexión o la solicitud fallan, la función reintenta automáticamente varias veces 
+    con un retardo exponencial controlado por ``retries`` y ``backoff_sec``.
+
+    :param OLLAMA_HOST:
+        Dirección IP o nombre del host donde se ejecuta el servidor de Ollama.
+        Ejemplo: ``'localhost'`` o ``'127.0.0.1'``.
+    :type OLLAMA_HOST: str
+
+    :param OLLAMA_PORT:
+        Puerto del servidor Ollama (por defecto suele ser ``11434``).
+    :type OLLAMA_PORT: int | str
+
+    :param model:
+        Nombre del modelo a mantener activo en Ollama.  
+        Debe coincidir con uno disponible en el servidor (por ejemplo: ``'llama3'`` o ``'mistral'``).
+    :type model: str
+
+    :param prompt:
+        Texto breve utilizado como *prompt* de inicialización.  
+        No afecta al rendimiento, pero es requerido por el endpoint ``/api/generate``.
+    :type prompt: str, optional
+    :default: "warmup"
+
+    :param retries:
+        Número máximo de intentos de reconexión en caso de fallo.  
+        La función intentará nuevamente hasta alcanzar este número de reintentos.
+    :type retries: int, optional
+    :default: 10
+
+    :param backoff_sec:
+        Tiempo (en segundos) de espera entre cada intento fallido.  
+        Se puede ajustar según la latencia esperada del servidor.
+    :type backoff_sec: float, optional
+    :default: 1.0
+
+    :raises Exception:
+        Si después de todos los intentos el servidor Ollama no responde correctamente,
+        se mostrará un mensaje de error con el detalle del último fallo.
+
+    :returns:
+        No devuelve ningún valor.  
+        Si la conexión tiene éxito, imprime un mensaje de confirmación en consola:
+        ``"🔥 Ollama warmup OK (intento X)"``.
+    :rtype: None
+
+    :example:
+
+        >>> await warmup_ollama_requests(
+        ...     OLLAMA_HOST="localhost",
+        ...     OLLAMA_PORT=11434,
+        ...     model="llama3",
+        ...     prompt="init",
+        ...     retries=5
+        ... )
+        🔥 Ollama warmup OK (intento 1)
+    """
 
     url = f"http://{OLLAMA_HOST}:{OLLAMA_PORT}/api/generate"
+
     payload = {
         "model": model,
-        "prompt": prompt,     # <-- requerido en /api/generate
+        "prompt": prompt,
         "stream": False,
-        "keep_alive": -1,     # <-- nivel top, numérico
+        "keep_alive": -1,     # mantener el modelo cargado indefinidamente
     }
 
     def _post():
@@ -22,140 +84,68 @@ async def warmup_ollama_requests(OLLAMA_HOST, OLLAMA_PORT, model: str, prompt: s
     last_err = None
     for attempt in range(1, retries + 1):
         try:
-            resp = await asyncio.to_thread(_post)  # no bloquear el loop
-            resp.raise_for_status()
-            # opcional: validar respuesta
-            _ = resp.json()
+            resp = await asyncio.to_thread(_post)  # Ejecutar en hilo separado, para no bloquear la API
+            resp.raise_for_status() # Verificar que la respuesta es un 200
+
+            _ = resp.json() # Validacion de que la respuesta puede ser deserializada en JSON
             print(f"🔥 Ollama warmup OK (intento {attempt})")
             return
         except Exception as e:
             last_err = e
             await asyncio.sleep(backoff_sec)
     print(f"[ERROR] Warmup de Ollama falló tras {retries} intentos: {last_err}")
-
-def extraccion_campo_objeto_cacheado(consulta: str, contexto: dict):
-    """
-    Extrae directamente un campo del objeto cacheado según la palabra clave
-    que el usuario haya introducido (ej. 'historia', 'playas', 'ubicacion', etc.)
-    """
-    try:
-        def normalizar(texto):
-            texto = unicodedata.normalize("NFD", texto)
-            texto = "".join(c for c in texto if unicodedata.category(c) != "Mn")  # elimina acentos
-            return texto.lower().strip()
-
-        consulta_norm = normalizar(consulta)
-        categoria = (contexto.get("categoria") or "").lower().strip()
-
-        # === CAMPOS SEGÚN CATEGORÍA ===
-        if categoria == "pueblo":
-            palabras_clave_dict = {
-                "informacion general": contexto.get("informacion general"),
-                "historia": contexto.get("historia"),
-                "oferta gastronomica": contexto.get("oferta gastronomica"),
-                "recomendaciones": contexto.get("recomendaciones"),
-                "ubicacion": contexto.get("ubicacion"),
-                "playas": contexto.get("playas"),
-                "eventos": contexto.get("eventos"),
-                "arquitectura": contexto.get("arquitectura"),
-                "parajes naturales": contexto.get("parajes naturales"),
-                "informacion turistica": contexto.get("informacion turistica"),              
-            }
-
-        elif categoria == "playa":
-            palabras_clave_dict = {
-                "informacion general": contexto.get("informacion general"),
-                
-                "duchas": contexto.get("duchas"),
-                "restauracion en la playa": contexto.get("restauracion en la playa"),
-                "accesible minusvalidos": contexto.get("accesible minusvalidos"),
-                "peligrosidad playa": contexto.get("peligrosidad playa"),
-                "parking": contexto.get("parking"),
-                "ubicacion": contexto.get("ubicacion"),
-            }
-
-        elif categoria == "evento":
-            palabras_clave_dict = {
-                "informacion general": contexto.get("informacion general"),
-                "historia": contexto.get("historia"),
-                "precio entrada": contexto.get("precio entrada"),
-                "mes": contexto.get("mes"),
-                "web": contexto.get("web"),
-                "ubicacion": contexto.get("ubicacion"),
-            }
-
-        elif categoria == "arq":
-            palabras_clave_dict = {
-                "informacion general": contexto.get("informacion general"),
-                "historia": contexto.get("historia"),
-                "precio entrada": contexto.get("precio entrada"),
-                "horario apertura": contexto.get("horario apertura"),
-                "horario cierre": contexto.get("horario cierre"),
-                "parking": contexto.get("parking"),
-                "ubicacion": contexto.get("ubicacion"),
-            }
-
-        elif categoria == "natural":
-            palabras_clave_dict = {
-                "informacion general": contexto.get("informacion general"),
-                "origen geologico": contexto.get("origen geologico"),
-                "restauracion dentro del paraje": contexto.get("restauracion dentro del paraje"),
-                "oficina de informacion": contexto.get("oficina de informacion"),
-                "parking": contexto.get("parking"),
-                "ubicacion": contexto.get("ubicacion"),
-            }
-
-        elif categoria == "municipio":
-
-            palabras_clave_dict = {
-                "informacion general": contexto.get("informacion general"),
-                "historia": contexto.get("historia"),
-                "oferta gastronomica": contexto.get("oferta gastronomica"),
-                "recomendaciones": contexto.get("recomendaciones"),
-                "ubicacion": contexto.get("ubicacion"),
-            }
-
-        else:
-            # Si no se reconoce la categoría, usamos un conjunto básico
-            palabras_clave_dict = {
-                "informacion general": contexto.get("informacion general"),
-                "historia": contexto.get("historia"),
-                "ubicacion": contexto.get("ubicacion"),
-            }
-
-        # === DETECCIÓN DE LA PALABRA CLAVE ===
-        palabra_detectada = next(
-            (clave for clave in palabras_clave_dict.keys() if clave in consulta_norm),
-            None
-        )
-
-        if palabra_detectada:
-            contenido_campo = palabras_clave_dict.get(palabra_detectada)
-
-            if not contenido_campo:
-                print(f"⚠️ Campo '{palabra_detectada}' está vacío en el objeto cacheado.")
-                return "NO_HAY_CONTENIDO"
-
-
-            print(f"✅ Campo '{palabra_detectada}' detectado en la categoria del objeto cacheado ({categoria}).")
-            return {
-                "role": "system",
-                "content": contenido_campo
-            }
-
-        # --- Si no coincide directamente ---
-        print(f"❌ No se encontró coincidencia para '{consulta_norm}' en la categoría '{categoria}'.")
-        
-        return "NO_HAY_PALABRA_CLAVE"
-
-    except Exception as e:
-        raise Exception(f"Error en la extracción del campo objeto cacheado: {e}")
                 
 async def olivai_response_stream(OLLAMA_HOST, OLLAMA_PORT, modelo_ollama: str,
                                   consulta: str, conversacion: list, system_msg):
     """
-    Llama a la API de Ollama en modo streaming y va devolviendo los chunks de la respuesta.
-    Generador async que produce dicts con partes del mensaje.
+    Envía una conversación y una nueva consulta al endpoint `/api/chat` de **Ollama** 
+    y devuelve las respuestas en modo **streaming** (flujo continuo).
+
+    Esta función actúa como generador asíncrono que produce, en tiempo real, 
+    los fragmentos (*chunks*) de texto que Ollama va generando durante la inferencia.  
+    Se utiliza para permitir respuestas progresivas en el frontend.
+
+    ---
+    Args:
+        OLLAMA_HOST (str):
+            Dirección o hostname del contenedor o servidor donde se ejecuta Ollama.
+        OLLAMA_PORT (int):
+            Puerto de conexión del servicio Ollama (por defecto suele ser 11434).
+        modelo_ollama (str):
+            Nombre del modelo registrado en Ollama (por ejemplo, `"olivIA_v2:latest"`).
+        consulta (str):
+            Texto actual introducido por el usuario que se enviará al modelo.
+        conversacion (list):
+            Lista de mensajes previos en formato [{"role": "user"/"assistant", "content": str}], 
+            que representan el contexto conversacional previo.
+        system_msg (dict):
+            Mensaje de sistema que define el comportamiento general del modelo 
+            (por ejemplo, tono, instrucciones o personalidad del asistente).
+
+    ---
+    Yields:
+        dict:
+            Fragmentos (*chunks*) de la respuesta generada por Ollama en formato JSON.  
+            Cada fragmento contiene parte del texto producido, accesible mediante 
+            `chunk["message"]["content"]`.
+
+            Ejemplo de salida parcial:
+            ```json
+            {"message": {"role": "assistant", "content": "Hola, ¿cómo puedo ayudarte?"}}
+            ```
+
+    ---
+    Raises:
+        httpx.RequestError:
+            Si ocurre un error de conexión con el servidor de Ollama.
+        ValueError | JSONDecodeError:
+            Si un fragmento del stream no puede parsearse correctamente como JSON.
+
+    ---
+    Nota:
+        Esta función no maneja traducción ni selección de idioma.  
+        Solo envía la conversación y devuelve las respuestas generadas en tiempo real 
+        por el modelo configurado en Ollama.
     """
 
     url = f"http://{OLLAMA_HOST}:{OLLAMA_PORT}/api/chat"

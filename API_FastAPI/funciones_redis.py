@@ -2,46 +2,92 @@ import json
 from typing import Any, Dict
 import time
 
-from API_FastAPI.funciones_datos import bool_to_str, limpiar_json_profundo, lista_bullet_points
+from API_FastAPI.funciones_datos import formateo_objeto_cacheado_ale, formateo_objeto_cacheado_esp, formateo_objeto_cacheado_fra, formateo_objeto_cacheado_ing, limpiar_json_profundo
 
 
-async def insercion_conversacion_redis(client_redis,session_id: str,consulta_formateada: Dict[str, Any],respuesta: Dict[str, Any]) -> None:
-    """Inserta el turno user/assistant en Redis y mantiene una ventana reciente.
+async def insercion_objecto_redis(client_redis, objeto, session_id: str, idioma:str,  ttl: int = None):
+    """
+    Inserta un objeto de contexto completo en Redis asociado a una sesión específica e 
+    incluye el idioma del contexto para su identificación posterior.  
+    Si el objeto ya existe, **solo se renueva su TTL (tiempo de vida)** sin sobrescribirlo.
 
-    - Lista en `session:{session_id}:chat` con elementos JSON serializados.
-    - Guarda el mensaje del usuario y la respuesta del asistente.
-    - Recorta a los últimos 15 elementos y renueva expiración.
+    Esta función se utiliza para almacenar en caché información contextual relevante
+    del flujo RAG o de una conversación (por ejemplo, una entidad turística o un 
+    resultado previo de recuperación).  
+    El objeto se guarda en formato JSON bajo la clave:
+
+    ``session:{session_id}:context``
+
+    Antes de la inserción:
+      - Se limpia el objeto con :func:`limpiar_json_profundo` para garantizar su 
+        serialización JSON correcta.  
+      - Se añade el campo ``idioma`` al objeto, indicando el idioma activo en la sesión.
+
+    :param client_redis:
+        Cliente asíncrono de Redis utilizado para realizar la operación de inserción.  
+        Debe ser una instancia de :class:`redis.asyncio.Redis` o compatible.
+    :type client_redis: redis.asyncio.Redis
+
+    :param objeto:
+        Objeto de contexto a almacenar en Redis.  
+        Puede ser un diccionario o una cadena JSON.  
+        Si se proporciona en bytes, se decodifica automáticamente.  
+        El objeto se ampliará con las claves ``idioma`` y ``timestamp`` antes de almacenarse.
+    :type objeto: dict | str | bytes
+
+    :param session_id:
+        Identificador único de la sesión actual.  
+        Se usa para construir la clave Redis ``session:{session_id}:context``.
+    :type session_id: str
+
+    :param idioma:
+        Idioma del contexto a almacenar.  
+        Se inserta dentro del objeto cacheado bajo la clave ``idioma`` para facilitar 
+        su identificación y recuperación posterior.  
+        Generalmente validado con :func:`validador_idioma`.  
+        Ejemplos: ``'esp'``, ``'ing'``, ``'fra'``, ``'ale'``.
+    :type idioma: str
+
+    :param ttl:
+        Tiempo de vida (en segundos) para el objeto almacenado.  
+        Si se especifica, el TTL se renueva en cada inserción o actualización.
+    :type ttl: int, optional
+
+    :raises Exception:
+        Si ocurre un error durante la serialización, inserción o comunicación con Redis.
+
+    :returns:
+        No devuelve ningún valor.  
+        Inserta o actualiza el contexto en Redis, garantizando persistencia temporal 
+        y registro del idioma.
+    :rtype: None
+
+    :example:
+
+        >>> contexto = {
+        ...     "categoria": "pueblo",
+        ...     "titulo": "Corralejo",
+        ...     "historia": "Antiguo puerto pesquero convertido en zona turística.",
+        ... }
+        >>> await insercion_objecto_redis(
+        ...     client_redis=redis_client,
+        ...     objeto=contexto,
+        ...     session_id="user_123",
+        ...     idioma="esp",
+        ...     ttl=900
+        ... )
+        💾 Nuevo contexto insertado en Redis para session:user_123:context
+
+        >>> # Segunda inserción del mismo contexto solo renueva el TTL
+        >>> await insercion_objecto_redis(redis_client, contexto, "user_123", idioma="esp", ttl=900)
+        🔁 Contexto ya existente, TTL renovado para session:user_123:context
     """
 
-    # Deprecated
-
-    try:
-        key = f"session:{session_id}:chat"
-
-        # La estructura de datos empleada para almacenar la conversacion es un array en redis.
-
-        # Guardar turno del usuario
-        await client_redis.rpush(key, json.dumps(consulta_formateada))
-        # Guardar turno del asistente (estructura devuelta por Ollama en respuesta["message"]) 
-        await client_redis.rpush(key, json.dumps(respuesta["message"]))
-
-        # Ventana deslizante: últimos 15 elementos (7 pares + 1). Ajustable según necesidad
-        await client_redis.ltrim(key, -15, -1)
-
-        # TTL: 15 minutos (se renueva en cada interacción)
-        await client_redis.expire(key, 900)
-    except Exception as e:
-        raise Exception(f"Error insercion conversacion redis: {e}")
-
-async def insercion_objecto_redis(client_redis, objeto, session_id: str, ttl: int = None):
-    """
-    Inserta el objeto completo en Redis solo si no existe.
-    Si ya existe, solo renueva el TTL.
-    """
     key = f"session:{session_id}:context"
 
     # Limpiar objeto antes de guardar para poder resolver problemas de serializacion JSON
     objeto = limpiar_json_profundo(objeto)
+    objeto['idioma'] = idioma
 
     # Si viene en bytes o JSON string, decodifica
     if isinstance(objeto, (bytes, bytearray)):
@@ -55,18 +101,53 @@ async def insercion_objecto_redis(client_redis, objeto, session_id: str, ttl: in
         await client_redis.expire(key, ttl)
         print(f"🔁 Contexto ya existente, TTL renovado para {key}")
         
-
-    # ✅ Inserción segura (solo si no existía)
-    objeto["timestamp"] = time.time()
     await client_redis.set(key, json.dumps(objeto, ensure_ascii=False))
     print(f"💾 Nuevo contexto insertado en Redis para {key}")
 
 async def recuperar_objeto_redis(client_redis, session_id: str):
+    
     """
-    Recupera un objeto cacheado en Redis y lo devuelve como dict.
-    Si el objeto ha superado el tiempo máximo de retención, devuelve None.
+    Recupera un objeto de contexto previamente almacenado en Redis y lo devuelve 
+    como un diccionario de Python.
+
+    La función accede a la clave ``session:{session_id}:context`` para obtener el 
+    contexto asociado a la sesión actual.  
+    Si no existe o ha expirado, devuelve ``None``.
+
+    El contenido almacenado se deserializa desde JSON y se normaliza a ``dict``.  
+    Se gestionan correctamente tanto valores en formato *bytes* como cadenas.
+
+    :param client_redis:
+        Cliente asíncrono de Redis utilizado para la operación de lectura.  
+        Debe ser una instancia de :class:`redis.asyncio.Redis` o compatible.
+    :type client_redis: redis.asyncio.Redis
+
+    :param session_id:
+        Identificador único de la sesión de usuario.  
+        Se utiliza para construir la clave Redis ``session:{session_id}:context``.
+    :type session_id: str
+
+    :raises Exception:
+        - Si ocurre un error durante la comunicación con Redis.  
+        - Si el contenido no puede deserializarse correctamente desde JSON.
+
+    :returns:
+        El objeto de contexto almacenado en Redis, convertido a ``dict``.  
+        Si la clave no existe o ha expirado, devuelve ``None``.
+    :rtype: dict | None
+
+    :example:
+
+        >>> # Recuperar el contexto almacenado para una sesión activa
+        >>> contexto = await recuperar_objeto_redis(client_redis=redis_client, session_id="user_123")
+        >>> if contexto:
+        ...     print("✅ Contexto recuperado:", contexto["categoria"])
+        ... else:
+        ...     print("⚠️ No se encontró contexto cacheado.")
+
+        ✅ Contexto recuperado: pueblo
     """
-    tiempo_retencion_max = 250  # segundos
+
     key = f"session:{session_id}:context"
 
     try:
@@ -89,9 +170,59 @@ async def recuperar_objeto_redis(client_redis, session_id: str):
         raise Exception(f"[Redis] Error recuperando objeto: {e}")
 
 async def guardar_bloque_conversacion(client_redis, session_id: str, consulta: str, respuesta_texto: str):
+    
     """
-    Inserta en Redis un turno completo: mensaje del usuario y respuesta del asistente.
+    Guarda un bloque completo de conversación (consulta del usuario + respuesta del asistente)
+    en Redis bajo la sesión activa.
+
+    Cada turno se almacena como dos elementos JSON serializados dentro de la lista:
+
+    ``session:{session_id}:chat``
+
+    - El primer elemento representa el mensaje del **usuario** (``role='user'``).  
+    - El segundo, la **respuesta del asistente** (``role='assistant'``).  
+    - Se conserva únicamente una **ventana deslizante de los últimos 3 elementos**,
+      garantizando así un historial breve y relevante.
+
+    :param client_redis:
+        Cliente asíncrono de Redis utilizado para almacenar el bloque de conversación.  
+        Debe ser una instancia de :class:`redis.asyncio.Redis` o compatible.
+    :type client_redis: redis.asyncio.Redis
+
+    :param session_id:
+        Identificador único de la sesión actual.  
+        Se usa para construir la clave Redis ``session:{session_id}:chat``.
+    :type session_id: str
+
+    :param consulta:
+        Texto del mensaje enviado por el usuario.  
+        Se guarda como parte del historial con ``role='user'``.
+    :type consulta: str
+
+    :param respuesta_texto:
+        Texto de la respuesta generada por el asistente (modelo, motor RAG, etc.).  
+        Se guarda con ``role='assistant'``.
+    :type respuesta_texto: str
+
+    :raises Exception:
+        Si ocurre un error durante la serialización, inserción o comunicación con Redis.
+
+    :returns:
+        No devuelve ningún valor.  
+        Inserta el turno de conversación en Redis y mantiene el historial limitado.
+    :rtype: None
+
+    :example:
+
+        >>> await guardar_bloque_conversacion(
+        ...     client_redis=redis_client,
+        ...     session_id="user_123",
+        ...     consulta="¿Qué eventos hay en La Oliva este mes?",
+        ...     respuesta_texto="En octubre se celebra la Feria de Artesanía y el Festival de Música Canaria."
+        ... )
+        💾 Conversación guardada correctamente en session:user_123:chat
     """
+    
     try:
         key = f"session:{session_id}:chat"
 
@@ -108,11 +239,8 @@ async def guardar_bloque_conversacion(client_redis, session_id: str, consulta: s
         # Guardar turno del asistente
         await client_redis.rpush(key, json.dumps(respuesta_formateada["message"]))
 
-        # Mantener solo los últimos 15 elementos
-        # await client_redis.ltrim(key, -15, -1)
-
-        # TTL --- De momento nos interesa guardar las conversacion posible analisis en el futuro
-        # await client_redis.expire(key, 900)
+        # Mantener solo los últimos 3 elementos
+        await client_redis.ltrim(key, -3, -1)
 
         print(f"💾 Conversación guardada correctamente en {key}")
 
@@ -120,81 +248,145 @@ async def guardar_bloque_conversacion(client_redis, session_id: str, consulta: s
         print(f"❌ Error guardando bloque de conversación: {e}")
 
 async def borrar_objeto_redis(client_redis, session_id: str):
-    """Elimina el contexto cacheado de una sesión específica."""
+    
+    """
+    Elimina el objeto de contexto cacheado asociado a una sesión específica en Redis.
+
+    La función elimina la clave:
+    ``session:{session_id}:context``  
+    del espacio de nombres de Redis, limpiando así el contexto almacenado para esa sesión.
+
+    Si la clave no existe, no se lanza excepción, pero se notifica mediante un mensaje
+    informativo en consola.
+
+    :param client_redis:
+        Cliente asíncrono de Redis utilizado para la operación de eliminación.  
+        Debe ser una instancia de :class:`redis.asyncio.Redis` o compatible.
+    :type client_redis: redis.asyncio.Redis
+
+    :param session_id:
+        Identificador único de la sesión cuyo contexto debe eliminarse.  
+        Se usa para construir la clave Redis ``session:{session_id}:context``.
+    :type session_id: str
+
+    :raises Exception:
+        Si ocurre un error durante la comunicación con Redis.
+
+    :returns:
+        No devuelve ningún valor.  
+        Imprime un mensaje indicando si el contexto fue eliminado o no existía.
+    :rtype: None
+
+    :example:
+
+        >>> await borrar_objeto_redis(client_redis=redis_client, session_id="user_123")
+        🗑️ Contexto eliminado: session:user_123:context
+
+        >>> await borrar_objeto_redis(client_redis=redis_client, session_id="user_999")
+        ⚠️ No existía contexto para: session:user_999:context
+    """
+
     key = f"session:{session_id}:context"
+
     borrado = await client_redis.delete(key)
+
     if borrado:
         print(f"🗑️ Contexto eliminado: {key}")
     else:
         print(f"⚠️ No existía contexto para: {key}")
 
-def formateador_objeto_cacheado(objeto_cacheado: dict):
+def formateador_objeto_cacheado(objeto_cacheado: dict, idioma:str):
+    
     """
-    Formatea un objeto cacheado de Redis según su categoría.
-    Devuelve un diccionario con todos los campos relevantes y una lista 'campos_interes'.
+    Formatea un objeto cacheado proveniente de Redis según su categoría e idioma.
+
+    Esta función actúa como un **router central de formateo**: detecta el idioma y la categoría
+    del objeto cacheado y delega el procesamiento a la función de formateo correspondiente
+    (`formateo_objeto_cacheado_esp`, `formateo_objeto_cacheado_ing`, `formateo_objeto_cacheado_fra`,
+    o `formateo_objeto_cacheado_ale`).
+
+    Cada función específica de idioma se encarga de:
+        - Traducir las claves y textos según el idioma indicado.
+        - Estructurar el contenido relevante por categoría.
+        - Generar una lista de campos útiles para el frontend (`campos_interes`).
+
+    :param objeto_cacheado:
+        Diccionario obtenido del almacenamiento en caché (por ejemplo, Redis o Qdrant),
+        que contiene los datos de una entidad turística junto con su idioma y categoría.
+
+        Debe incluir al menos:
+        - `idioma`: código ISO reducido del idioma (`'esp'`, `'ing'`, `'fra'`, `'ale'`).
+        - `categoria`: tipo de entidad (`'pueblo'`, `'playa'`, `'evento'`, `'arq'`, `'natural'`, `'municipio'`).
+
+    :type objeto_cacheado: dict
+
+    :returns:
+        Un diccionario estructurado y adaptado al idioma correspondiente, con todos los campos
+        relevantes para el frontend y la lista `campos_interes` que indica los elementos de interés.
+
+        Ejemplo de salida:
+        .. code-block:: python
+
+            {
+                "titulo": "Corralejo",
+                "historia": "Antiguo puerto pesquero convertido en zona turística.",
+                "playas": "### 🏝️ Playas destacadas de Corralejo:\n- Grandes Playas\n- Playa del Médano",
+                "categoria": "pueblo",
+                "campos_interes": ["historia", "playas", "recomendaciones"]
+            }
+
+    :rtype: dict
+
+    :raises ValueError:
+        Si el objeto cacheado no contiene los campos obligatorios `idioma` o `categoria`.
+
+    :raises Exception:
+        Si ocurre un error durante la detección del idioma, la categoría o el proceso
+        de formateo por idioma/categoría.
+
+    :example:
+
+        >>> objeto = {
+        ...     "idioma": "ing",
+        ...     "categoria": "playa",
+        ...     "titulo": "Sotavento",
+        ...     "resumen_informativo": "One of the most famous beaches in Fuerteventura.",
+        ...     "duchas": True,
+        ...     "parking": True
+        ... }
+        >>> formateador_objeto_cacheado(objeto)
+        {
+            "title": "Sotavento",
+            "general information": "One of the most famous beaches in Fuerteventura.",
+            "showers": "Sotavento has showers.",
+            "parking": "Sotavento has parking.",
+            "campos_interes": ["general information", "showers", "parking"]
+        }
     """
 
     try:
-        categoria = (objeto_cacheado.get("categoria") or "").lower().strip()
-        objeto_formateado = {}
+        idioma = objeto_cacheado.get("idioma") or idioma
+        # Se valida que el idioma no sea None
+        if not idioma: 
+            raise ValueError("El objeto cacheado no contiene el campo 'idioma'.")
+    except Exception as e:
+        raise Exception(f"Error extrayendo idioma del objeto cacheado: {e}")
 
-        # --- Comunes a todas las categorías ---
-        objeto_formateado["titulo"] = objeto_cacheado.get("titulo")
-        objeto_formateado["informacion general"] = objeto_cacheado.get("resumen_informativo")
-        objeto_formateado["historia"] = objeto_cacheado.get("historia")
-        objeto_formateado["ubicacion"] = objeto_cacheado.get("enlace_maps")
-        objeto_formateado["categoria"] = categoria
-
-
-        # --- Por categoría ---
-        if categoria == "pueblo":
-            objeto_formateado["oferta gastronomica"] = objeto_cacheado.get("oferta_gastronomica")
-            objeto_formateado["recomendaciones"] = (f'### ✨ Principales recomendaciones de {objeto_formateado["titulo"]}:\n\n{lista_bullet_points(objeto_cacheado.get("recomendaciones").split(";"))}\n\n')
-            
-            # Listas asociadas
-            objeto_formateado["playas"] = (f'### 🏝️ Playas destacadas de {objeto_formateado["titulo"]}:\n\n{lista_bullet_points(objeto_cacheado.get("playas_lst"))}\n\n')
-            objeto_formateado["eventos"] = (f'### 🎉 Eventos destacados de {objeto_formateado["titulo"]}:\n\n{lista_bullet_points(objeto_cacheado.get("eventos_lst"))}\n\n')
-            objeto_formateado["arquitectura"] = (f'### 🎉 Arquitectura destacada de {objeto_formateado["titulo"]}:\n\n{lista_bullet_points(objeto_cacheado.get("arquitectura_lst"))}\n\n')
-            objeto_formateado["parajes naturales"] = (f'### 🌄 Parajes naturales destacados de {objeto_formateado["titulo"]}:\n\n{lista_bullet_points(objeto_cacheado.get("parajes_lst"))}\n\n')
-
-            # Agregacion alojamientos
-            objeto_formateado["informacion turistica"] = objeto_cacheado.get("informacion_turistica")
-
-
-        elif categoria == "playa":
-            objeto_formateado["duchas"] = f'{objeto_formateado["titulo"]} {objeto_cacheado.get("duchas")} tiene duchas.'
-            objeto_formateado["restauracion en la playa"] = f'{objeto_formateado["titulo"]} {bool_to_str(objeto_cacheado.get("restauracion_en_la_playa"))} tiene restauracion en la playa.'
-            objeto_formateado["accesible minusvalidos"] = f'{objeto_formateado["titulo"]} {bool_to_str(objeto_cacheado.get("accesible_minusvalidos"))} tiene acceso para minusvalidos.'
-            objeto_formateado["playa piedra"] = f'{objeto_formateado["titulo"]} {objeto_cacheado.get("accesible_minusvalidos")} es un playa de piedra.'
-            # Pendiente de entender la peligrosidad
-            objeto_formateado["peligrosidad playa"] = objeto_cacheado.get("peligrosidad_playa")
-            objeto_formateado["parking"] = f'{objeto_formateado["titulo"]} {bool_to_str(objeto_cacheado.get("parking"))} tiene parking. {objeto_cacheado.get("descripcion_parking")}'
-
-        elif categoria == "evento":
-            objeto_formateado["precio entrada"] = f'El precio de entrada es {objeto_cacheado.get("precio_entrada")}'
-            objeto_formateado["mes"] = f'El evento tiene lugar en {objeto_cacheado.get("mes")}'
-            objeto_formateado["web"] = f'Puede acceder a la web en el siguiente enlace: {objeto_cacheado.get("web")}'
-            objeto_formateado["parking"] = f'{objeto_formateado["titulo"]} {bool_to_str(objeto_cacheado.get("parking"))} tiene parking. {objeto_cacheado.get("descripcion_parking")}'
-
-        elif categoria == "arq":
-            objeto_formateado["precio entrada"] = f'El precio de entrada es {objeto_cacheado.get("precio_entrada")}'
-            objeto_formateado["horario"] = objeto_cacheado.get("horario")
-            objeto_formateado["parking"] = f'{objeto_formateado["titulo"]} {bool_to_str(objeto_cacheado.get("parking"))} tiene parking. {objeto_cacheado.get("descripcion_parking")}'
-
-        elif categoria == "natural":
-            objeto_formateado["origen geologico"] = objeto_cacheado.get("origen_geologico")
-            objeto_formateado["restauracion dentro del paraje"] = f'{objeto_formateado["titulo"]} {bool_to_str(objeto_cacheado.get("restauracion_dentro_del_paraje"))} tiene restauracion dentro del paraje natural.'
-            objeto_formateado["oficina de informacion"] = f'{objeto_formateado["titulo"]} {bool_to_str(objeto_cacheado.get("oficina_de_informacion"))} tiene oficina de informacion.'
-            objeto_formateado["parking"] = f'{objeto_formateado["titulo"]} {bool_to_str(objeto_cacheado.get("parking"))} tiene parking. {objeto_cacheado.get("descripcion_parking")}'
-
-        elif categoria == "municipio":
-            objeto_formateado["oferta gastronomica"] = objeto_cacheado.get("oferta_gastronomica")
-            objeto_formateado["recomendaciones"] = objeto_cacheado.get("recomendaciones")
-
-        # --- Generar campos_interes ---
-        campos_interes = [k for k, v in objeto_formateado.items() if v not in (None, "", [], {})]
-        campos_interes = [campo for campo in campos_interes if campo not in ['titulo', 'categoria']]
-        objeto_formateado["campos_interes"] = campos_interes
+    try:
+        categoria = objeto_cacheado.get("categoria").lower().strip()
+        if not categoria:
+            raise ValueError("El objeto cacheado no contiene el campo 'categoria'.")
+    except Exception as e:
+        raise Exception(f"Error extrayendo categoria del objeto cacheado: {e}")
+    try:
+        if idioma == 'esp':
+            objeto_formateado = formateo_objeto_cacheado_esp(objeto_cacheado, categoria, idioma)
+        elif idioma == 'ing':
+            objeto_formateado = formateo_objeto_cacheado_ing(objeto_cacheado, categoria, idioma) 
+        elif idioma == 'fra':
+            objeto_formateado = formateo_objeto_cacheado_fra(objeto_cacheado, categoria, idioma) 
+        elif idioma == 'ale':
+            objeto_formateado = formateo_objeto_cacheado_ale(objeto_cacheado, categoria, idioma) 
 
         return objeto_formateado
 
