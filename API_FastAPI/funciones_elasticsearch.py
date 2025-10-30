@@ -526,6 +526,11 @@ async def busqueda_por_keyword_ElasticS(Elastic_client, consulta: str, idioma: s
         for palabra in palabras_consulta:
             if palabra in kws:
                 coincidencia_encontrada.add(palabra) 
+    
+    if coincidencia_encontrada:
+        coincidencia_encontrada = sorted(list(coincidencia_encontrada))
+    else:
+        coincidencia_encontrada
                 
 
     if coincidencia_encontrada:
