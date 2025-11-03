@@ -2,6 +2,8 @@ import json
 from typing import Any, Dict
 import time
 
+from fastapi.responses import JSONResponse
+
 from API_FastAPI.funciones_datos import formateo_objeto_cacheado_ale, formateo_objeto_cacheado_esp, formateo_objeto_cacheado_fra, formateo_objeto_cacheado_ing, limpiar_json_profundo
 
 
@@ -82,11 +84,14 @@ async def insercion_objecto_redis(client_redis, objeto, session_id: str, idioma:
         >>> await insercion_objecto_redis(redis_client, contexto, "user_123", idioma="esp", ttl=900)
         🔁 Contexto ya existente, TTL renovado para session:user_123:context
     """
-
+    
     key = f"session:{session_id}:context"
 
     # Limpiar objeto antes de guardar para poder resolver problemas de serializacion JSON
-    objeto = limpiar_json_profundo(objeto)
+    try:
+        objeto = limpiar_json_profundo(objeto)
+    except Exception as e:
+                return JSONResponse(status_code=400, content={"error insercion objeto": f"Error en limpiar Json Profundo --{e}"})
     objeto['idioma'] = idioma
 
     # Si viene en bytes o JSON string, decodifica
@@ -94,14 +99,19 @@ async def insercion_objecto_redis(client_redis, objeto, session_id: str, idioma:
         objeto = json.loads(objeto.decode("utf-8"))
 
     # 🔍 Comprobamos si ya existe un contexto cacheado
-    existe = await client_redis.exists(key)
+    try:
+        existe = await client_redis.exists(key)
+    except Exception as e:
+                return JSONResponse(status_code=400, content={"error insercion objeto": f"Error en existe --{e}"})
 
     if existe:
         # Solo refresca el TTL si ya existe
         await client_redis.expire(key, ttl)
         print(f"🔁 Contexto ya existente, TTL renovado para {key}")
-        
-    await client_redis.set(key, json.dumps(objeto, ensure_ascii=False))
+    try:
+        await client_redis.set(key, json.dumps(objeto, ensure_ascii=False))
+    except Exception as e:
+                return JSONResponse(status_code=400, content={"error insercion objeto": f"Error en insertar el objeto en REDIS --{e}"})
     print(f"💾 Nuevo contexto insertado en Redis para {key}")
 
 async def recuperar_objeto_redis(client_redis, session_id: str):

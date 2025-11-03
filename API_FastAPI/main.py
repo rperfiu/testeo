@@ -165,7 +165,14 @@ async def procesar_consulta(consulta: str, user_id: str, idioma: str):
     # Botones -> Chat
     if RAG_behaviour == 'Retrieval':
         try:
-            print(respuesta_orquestrador['json_payload'])
+            await borrar_objeto_redis(r, session_id)  # limpia antes de insertar
+            print("🔎 Tipo de json_payload:", type(respuesta_orquestrador['json_payload']))
+            print("🔑 Claves disponibles:", getattr(respuesta_orquestrador['json_payload'], "keys", lambda: "no .keys disponible")())
+            print("🧾 Contenido json_payload:", respuesta_orquestrador['json_payload'])
+            print("🌍 Idioma recibido:", idioma)
+
+            print("--------Respuesta orquestrador: \n\n",respuesta_orquestrador['json_payload'])
+
             respuesta_orquestrador["RAG_behaviour"] = "Contextual"
             # Se formatea el objeto para que se almacene en redis con el formato correcto
             try:
@@ -174,7 +181,20 @@ async def procesar_consulta(consulta: str, user_id: str, idioma: str):
                 return JSONResponse(status_code=400, content={"error": f"Problema en la insercion del objeto en Retrieval --{e}"})
             # Asegurarse de que hay opciones
             opciones = respuesta_orquestrador.get("opciones")
-            texto = f"¿Qué quiere saber sobre {titulo}? Seleccione una opcion:"
+            
+            if idioma == 'esp':
+                titulo = respuesta_orquestrador['json_payload'].get("titulo")
+                texto = f"¿Qué quiere saber sobre {titulo}? \n\nSeleccione una opcion:"
+            elif idioma == 'ing':
+                titulo = respuesta_orquestrador['json_payload'].get("title")
+                texto = f"What do you want to know about {titulo}? \n\nSelect an option:"
+            elif idioma == 'ale':
+                titulo = respuesta_orquestrador['json_payload'].get("titel")
+                texto = f"Was möchten Sie über {titulo} wissen? \n\nWählen Sie eine Option:"
+            else:  # 'fra'
+                titulo = respuesta_orquestrador['json_payload'].get("titre")
+                texto = f"Que voulez-vous savoir sur {titulo}? \n\nSélectionnez une option:"
+                
 
             respuesta_botones = {
                 "message": {
@@ -192,13 +212,24 @@ async def procesar_consulta(consulta: str, user_id: str, idioma: str):
             return StreamingResponse(botones_event_generator(respuesta_botones), media_type="application/json")
         except Exception as e:
             return JSONResponse(status_code=400, content={"error": f"Problema en la seccion Retrieval --{e}"})
-    
     # Botones -> Chat
     elif RAG_behaviour == 'Validacion':
         try:
             # Asegurarse de que hay opciones
             opciones = list(set(respuesta_orquestrador.get("opciones")))
-            texto = f"No estoy seguro a lo que se refiere, me podria asistir seleccionando una opcion de las que le muestro a continuacion:"
+
+            if idioma == 'esp':
+                titulo = respuesta_orquestrador['json_payload'].get("titulo")
+                texto = f"Creo que necesito un poco más de contexto. ¿Podría orientarme seleccionando una de estas opciones?:"
+            elif idioma == 'ing':
+                titulo = respuesta_orquestrador['json_payload'].get("title")
+                texto = f"I’m not entirely sure what you mean. Could you please help me by selecting one of the following options?"
+            elif idioma == 'ale':
+                titulo = respuesta_orquestrador['json_payload'].get("titel")
+                texto = f"Ich bin mir nicht ganz sicher, was Sie meinen. Könnten Sie mir bitte helfen, indem Sie eine der folgenden Optionen auswählen"
+            else:  # 'fra'
+                titulo = respuesta_orquestrador['json_payload'].get("titre")
+                texto = f"Je ne suis pas certain de bien comprendre votre demande. Pourriez-vous m’aider en sélectionnant l’une des options suivantes ?"
 
             respuesta_botones = {
                 "message": {
@@ -235,9 +266,22 @@ async def procesar_consulta(consulta: str, user_id: str, idioma: str):
 
             # --- Si sí hay palabra clave, preparamos la respuesta ---
             opciones = respuesta_orquestrador.get("opciones")
-            texto = (
-                f"{respuesta_contextualizada.get('content', '').strip()}\n\n¿Quiere saber algo más sobre {titulo}?"
-            )
+
+            titulo = respuesta_orquestrador['json_payload'].get("titulo")
+            
+            if idioma == 'esp':
+                titulo = respuesta_orquestrador['json_payload'].get("titulo")
+                texto = f"{respuesta_contextualizada.get('content', 'Parece que el contenido está vacío')}\n\n¿Le gustaría saber algo más sobre {titulo}?"
+            elif idioma == 'ing':
+                titulo = respuesta_orquestrador['json_payload'].get("title")
+                texto = f"{respuesta_contextualizada.get('content', 'Seems that the content is empty')}\n\nWould you like to know more about {titulo}?"
+            elif idioma == 'ale':
+                titulo = respuesta_orquestrador['json_payload'].get("titel")
+                texto = f"{respuesta_contextualizada.get('content', 'Es scheint, dass der Inhalt leer ist')}\n\nMöchten Sie mehr über {titulo} erfahren?"
+            else:  # fra
+                titulo = respuesta_orquestrador['json_payload'].get("titre")
+                texto = f"{respuesta_contextualizada.get('content', 'Il semble que le contenu soit vide')}\n\nSouhaitez-vous en savoir plus sur {titulo}?"
+
 
             respuesta_botones = {
                 "message": {
@@ -266,8 +310,19 @@ async def procesar_consulta(consulta: str, user_id: str, idioma: str):
         
     elif RAG_behaviour == 'Keyword':
         try:
+            print("🧾 Contenido json_payload:", respuesta_orquestrador)
+            print("🌍 Idioma recibido:", idioma)
             opciones = respuesta_orquestrador.get("opciones")
-            texto = f"Hemos encontrado estos lugares relacionados con el termino '{respuesta_orquestrador.get('keyword')}':"
+
+            if idioma == 'esp':
+                texto = f"¡Perfecto! He visto que ha mencionado «{respuesta_orquestrador.get('keyword')}», y justo tengo algunas opciones relacionadas que podrían interesarle:"
+            elif idioma == 'ing':
+                texto = f"Great! You mentioned «{respuesta_orquestrador.get('keyword')}», and I’ve found a few related options you might like:"
+            elif idioma == 'ale':
+                texto = f"Super! Sie haben «{respuesta_orquestrador.get('keyword')}» erwähnt, und ich habe dazu passende Möglichkeiten gefunden:"
+            else:  # 'fra'
+                texto = f"Super ! Vous avez mentionné «{respuesta_orquestrador.get('keyword')}» , et j’ai justement trouvé quelques options associées :"
+                
 
             respuesta_botones = {
                 "message": {
@@ -287,9 +342,19 @@ async def procesar_consulta(consulta: str, user_id: str, idioma: str):
 
     elif RAG_behaviour == 'Conversacional':
         try:
+
+            if idioma == 'esp':
+                instruccion = "Conversa brevemente en español con el usuario, siempre que la pregunta esté relacionada con el municipio de La Oliva y sus pueblos. Responde siempre en español."
+            elif idioma == 'ing':
+                instruccion = "Chat briefly with the user, as long as the question relates to the Municipality of La Oliva and its villages. Always respond in English."
+            elif idioma == 'ale':
+                instruccion = "Führen Sie ein kurzes Gespräch mit dem Benutzer, solange die Frage im Zusammenhang mit der Gemeinde La Oliva und ihren Dörfern steht. Antworten Sie immer auf Deutsch."
+            else:  # 'fra'
+                instruccion = "Discutez brièvement avec l’utilisateur, tant que la question concerne la municipalité de La Oliva et ses villages. Répondez toujours en français."
+            
             system_msg = {
                 "role": "system",
-                "content": "Saluda amablemente al usuario en caso de saludo. Si no, basate en tu conocimiento sobre el Municipio de La Oliva en Fuerteventura."
+                "content": instruccion
             }
 
             print('System MSG:',system_msg)
@@ -313,21 +378,29 @@ async def procesar_consulta(consulta: str, user_id: str, idioma: str):
             # Asegurarse de que hay opciones
             categoria_formateada = nombres_legibles[respuesta_orquestrador['categoria']]
             opciones = respuesta_orquestrador.get("opciones")
-            texto = f"La categoria {categoria_formateada} tiene {respuesta_orquestrador['len_categoria']}, a continuacion se muestran {len(opciones)} ejemplos aleatorios:"
+
+            if idioma == 'esp':
+                instruccion = f"Intuyo que desea explorar las distintas opciones dentro de la categoría {categoria_formateada}. Esta categoría contiene {respuesta_orquestrador['len_categoria']} elementos. A continuación, le muestro {len(opciones)} ejemplos aleatorios:"
+            elif idioma == 'ing':
+                instruccion = f"I sense you’d like to explore the different options within the {categoria_formateada} category. This category contains {respuesta_orquestrador['len_categoria']} items. Here are {len(opciones)} random examples:"
+            elif idioma == 'ale':
+                instruccion = f"Ich habe den Eindruck, dass Sie die verschiedenen Möglichkeiten in der Kategorie {categoria_formateada} erkunden möchten. Diese Kategorie enthält {respuesta_orquestrador['len_categoria']} Einträge. Hier sind {len(opciones)} zufällige Beispiele:"
+            else:  # 'fra'
+                instruccion = f"J’ai l’impression que vous souhaitez découvrir les différentes options de la catégorie {categoria_formateada}. Cette catégorie contient {respuesta_orquestrador['len_categoria']} éléments. Voici {len(opciones)} exemples aléatoires :"
 
             respuesta_botones = {
                 "message": {
                     "role": "assistant",
                     "type": "seleccion_entidad",
                     "content": json.dumps({
-                        "texto": texto,
+                        "texto": instruccion,
                         "opciones": opciones
                     }, ensure_ascii=False)
                 }
             }
 
             # Se guarda tanto la consulta del usuario como la pregunta
-            await guardar_bloque_conversacion(r, session_id, consulta, texto)    
+            await guardar_bloque_conversacion(r, session_id, consulta, instruccion)    
 
             return StreamingResponse(botones_event_generator(respuesta_botones), media_type="application/json")
         except Exception as e:

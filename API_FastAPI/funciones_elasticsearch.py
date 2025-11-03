@@ -198,7 +198,7 @@ async def deteccion_categoria_ElasticS(user_input: str, idioma: str):
 
     categorias_idioma = {
                 "esp": {
-                    "playa": {"playas", },
+                    "playa": {"playa","playas"},
                     "natural": {"parque", "parques","mirador", "miradores", "parajes", "naturaleza"},
                     "pueblo": {"pueblos", "asentamientos", "ciudades"},
                     "arq": {"monumentos", "museos", "castillos", "edificios"},
@@ -229,11 +229,12 @@ async def deteccion_categoria_ElasticS(user_input: str, idioma: str):
                     "evento": {"veranstaltungen", "feste", "messen", "festivals"},
                 },
             }
-
+    vocab = categorias_idioma.get(idioma, {})
     # 🔍 Buscamos coincidencias palabra por palabra
     for palabra in palabras:
-        for categoria, keywords in categorias_idioma.items():
-            if palabra in keywords:
+        for categoria, kws in vocab.items():
+            # tolera coincidencias parciales como "pueblo" dentro de "pueblos"
+            if any(palabra.startswith(k) for k in kws):
                 print(f"✅ Categoria '{categoria}' detectada por palabra '{palabra}'")
                 return categoria
 

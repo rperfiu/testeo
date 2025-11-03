@@ -236,7 +236,7 @@ async def caso3_validacion(titulos, objeto_cacheado, score):
     except Exception as e:
         raise Exception(f"[Caso 3] Error: {e}")
     
-async def caso4_categoria_sin_objeto(categoria_encontrada, Elastic_client, index_name_elastic, score):
+async def caso4_categoria_sin_objeto(categoria_encontrada, Elastic_client, index_name_elastic, score, idioma):
 
     """
     Gestiona el **Caso 4** del flujo RAG:  
@@ -310,7 +310,8 @@ async def caso4_categoria_sin_objeto(categoria_encontrada, Elastic_client, index
         # Busqueda en Elastic con filtro por categoria (Generalmente, pregunta exploratoria)
         resultado_Elastic_con_categoria = await busqueda_por_categoria_elastic(Elastic_client=Elastic_client,
                                                                                 index_name=index_name_elastic,
-                                                                                categoria_encontrada=categoria_encontrada
+                                                                                categoria_encontrada=categoria_encontrada,
+                                                                                idioma=idioma
                                                                                 )
         
         numero_titulos = len(resultado_Elastic_con_categoria)
@@ -564,7 +565,8 @@ def extraccion_campo_objeto_cacheado(consulta: str, contexto: dict, idioma:str):
             return texto.lower().strip()
 
         consulta_norm = normalizar(consulta)
-        categoria = contexto.get("categoria").lower().strip()
+        categoria = contexto.get("categoria") .lower().strip()
+
         if not categoria:
             raise Exception("No se ha encontrado la categoría en el contexto.")
          
@@ -583,218 +585,216 @@ def extraccion_campo_objeto_cacheado(consulta: str, contexto: dict, idioma:str):
                             "informacion turistica": contexto.get("informacion turistica"),              
                         },
                 'ing' : {
-                            "general information": contexto.get("informacion general"),
-                            "history": contexto.get("historia"),
-                            "gastronomic offer": contexto.get("oferta gastronomica"),
-                            "recommendations": contexto.get("recomendaciones"),
-                            "location": contexto.get("ubicacion"),
-                            "beaches": contexto.get("playas"),
-                            "events": contexto.get("eventos"),
-                            "architecture": contexto.get("arquitectura"),
-                            "natural settings": contexto.get("parajes naturales"),
-                            "tourist information": contexto.get("informacion turistica"),              
-                        },
-                'fra' : {
-                            "informations générales": contexto.get("informacion general"),
-                            "histoire": contexto.get("historia"),
-                            "offre gastronomique": contexto.get("oferta gastronomica"),
-                            "recommandations": contexto.get("recomendaciones"),
-                            "emplacement": contexto.get("ubicacion"),
-                            "plages": contexto.get("playas"),
-                            "événements": contexto.get("eventos"),
-                            "architecture": contexto.get("arquitectura"),
-                            "sites naturels": contexto.get("parajes naturales"),
-                            "informations touristiques": contexto.get("informacion turistica"),              
-                        },
-                'ale' : {
-                            "allgemeine informationen": contexto.get("informacion general"),
-                            "geschichte": contexto.get("historia"),
-                            "gastronomisches angebot": contexto.get("oferta gastronomica"),
-                            "empfehlungen": contexto.get("recomendaciones"),
-                            "standort": contexto.get("ubicacion"),
-                            "strände": contexto.get("playas"),
-                            "veranstaltungen": contexto.get("eventos"),
-                            "architektur": contexto.get("arquitectura"),
-                            "natürliche umgebungen": contexto.get("parajes naturales"),
-                            "touristische informationen": contexto.get("informacion turistica"),              
-                        },
-            },
-            'playa':{
-
-                'esp': {
-                            "informacion general": contexto.get("informacion general"),
-                            
-                            "duchas": contexto.get("duchas"),
-                            "restauracion en la playa": contexto.get("restauracion en la playa"),
-                            "accesible minusvalidos": contexto.get("accesible minusvalidos"),
-                            "peligrosidad playa": contexto.get("peligrosidad playa"),
-                            "parking": contexto.get("parking"),
-                            "ubicacion": contexto.get("ubicacion"),
-                        },
-                'ing': {
-                            "general information": contexto.get("informacion general"),
-                            
-                            "showers": contexto.get("duchas"),
-                            "beach restauration": contexto.get("restauracion en la playa"),
-                            "disabled accessible": contexto.get("accesible minusvalidos"),
-                            "beach hazards": contexto.get("peligrosidad playa"),
-                            "parking": contexto.get("parking"),
-                            "location": contexto.get("ubicacion"),
+                            "general information": contexto.get("general information"),
+                            "history": contexto.get("history"),
+                            "gastronomic offer": contexto.get("gastronomic offer"),
+                            "recommendations": contexto.get("recommendations"),
+                            "location": contexto.get("location"),
+                            "beaches": contexto.get("beaches"),
+                            "events": contexto.get("events"),
+                            "architecture": contexto.get("architecture"),
+                            "natural areas": contexto.get("natural areas"),
+                            "tourist information": contexto.get("tourist information"),
                         },
                 'fra': {
-                            "informations générales": contexto.get("informacion general"),
-                            
-                            "douches": contexto.get("duchas"),
-                            "restauration sur la plage": contexto.get("restauracion en la playa"),
-                            "accessible aux handicapés": contexto.get("accesible minusvalidos"),
-                            "dangerosité de la plage": contexto.get("peligrosidad playa"),
-                            "parking": contexto.get("parking"),
-                            "emplacement": contexto.get("ubicacion"),
+                            "informations générales": contexto.get("informations générales"),
+                            "histoire": contexto.get("histoire"),
+                            "offre gastronomique": contexto.get("offre gastronomique"),
+                            "recommandations": contexto.get("recommandations"),
+                            "emplacement": contexto.get("emplacement"),
+                            "plages": contexto.get("plages"),
+                            "événements": contexto.get("événements"),
+                            "architecture": contexto.get("architecture"),
+                            "zones naturelles": contexto.get("zones naturelles"),
+                            "informations touristiques": contexto.get("informations touristiques"),
                         },
                 'ale': {
-                            "allgemeine informationen": contexto.get("informacion general"),
-                            
-                            "duschen": contexto.get("duchas"),
-                            "strand restauration": contexto.get("restauracion en la playa"),
-                            "behindertengerecht": contexto.get("accesible minusvalidos"),
-                            "strandgefahren": contexto.get("peligrosidad playa"),
-                            "parking": contexto.get("parking"),
-                            "standort": contexto.get("ubicacion"),
+                            "allgemeine informationen": contexto.get("allgemeine informationen"),
+                            "geschichte": contexto.get("geschichte"),
+                            "gastronomisches angebot": contexto.get("gastronomisches angebot"),
+                            "empfehlungen": contexto.get("empfehlungen"),
+                            "standort": contexto.get("standort"),
+                            "strände": contexto.get("strände"),
+                            "veranstaltungen": contexto.get("veranstaltungen"),
+                            "architektur": contexto.get("architektur"),
+                            "natürliche gebiete": contexto.get("natürliche gebiete"),
+                            "touristische informationen": contexto.get("touristische informationen"),
                         },
+            },
+            'playa': {
+                'esp': {
+                    "informacion general": contexto.get("informacion general"),
+                    "duchas": contexto.get("duchas"),
+                    "restauracion en la playa": contexto.get("restauracion en la playa"),
+                    "accesible minusvalidos": contexto.get("accesible minusvalidos"),
+                    "peligrosidad playa": contexto.get("peligrosidad playa"),
+                    "parking": contexto.get("parking"),
+                    "ubicacion": contexto.get("ubicacion"),
+                },
+                'ing': {
+                    "general information": contexto.get("general information"),
+                    "showers": contexto.get("showers"),
+                    "beach restauration": contexto.get("beach restauration"),
+                    "disabled accessible": contexto.get("disabled accessible"),
+                    "beach hazards": contexto.get("beach hazards"),
+                    "parking": contexto.get("parking"),
+                    "location": contexto.get("location"),
+                },
+                'fra': {
+                    "informations générales": contexto.get("informations générales"),
+                    "douches": contexto.get("douches"),
+                    "restauration sur la plage": contexto.get("restauration sur la plage"),
+                    "accessible aux handicapés": contexto.get("accessible aux handicapés"),
+                    "dangerosité de la plage": contexto.get("dangerosité de la plage"),
+                    "parking": contexto.get("parking"),
+                    "emplacement": contexto.get("emplacement"),
+                },
+                'ale': {
+                    "allgemeine informationen": contexto.get("allgemeine informationen"),
+                    "duschen": contexto.get("duschen"),
+                    "strand restauration": contexto.get("strand restauration"),
+                    "behindertengerecht": contexto.get("behindertengerecht"),
+                    "strandgefahren": contexto.get("strandgefahren"),
+                    "parking": contexto.get("parking"),
+                    "standort": contexto.get("standort"),
+                },
             },
             'evento': {
                 'esp': {
-                            "informacion general": contexto.get("informacion general"),
-                            "historia": contexto.get("historia"),
-                            "precio entrada": contexto.get("precio entrada"),
-                            "mes": contexto.get("mes"),
-                            "web": contexto.get("web"),
-                            "ubicacion": contexto.get("ubicacion"),
-                        },
+                    "informacion general": contexto.get("informacion general"),
+                    "historia": contexto.get("historia"),
+                    "precio entrada": contexto.get("precio entrada"),
+                    "mes": contexto.get("mes"),
+                    "web": contexto.get("web"),
+                    "ubicacion": contexto.get("ubicacion"),
+                },
                 'ing': {
-                            "general information": contexto.get("informacion general"),
-                            "history": contexto.get("historia"),
-                            "entry price": contexto.get("precio entrada"),
-                            "month": contexto.get("mes"),
-                            "web": contexto.get("web"),
-                            "location": contexto.get("ubicacion"),
-                        },
+                    "general information": contexto.get("general information"),
+                    "history": contexto.get("history"),
+                    "entry price": contexto.get("entry price"),
+                    "month": contexto.get("month"),
+                    "web": contexto.get("web"),
+                    "location": contexto.get("location"),
+                },
                 'fra': {
-                            "informations générales": contexto.get("informacion general"),
-                            "histoire": contexto.get("historia"),
-                            "prix d'entrée": contexto.get("precio entrada"),
-                            "mois": contexto.get("mes"),
-                            "web": contexto.get("web"),
-                            "emplacement": contexto.get("ubicacion"),
-                        },
+                    "informations générales": contexto.get("informations générales"),
+                    "histoire": contexto.get("histoire"),
+                    "prix d'entrée": contexto.get("prix d'entrée"),
+                    "mois": contexto.get("mois"),
+                    "web": contexto.get("web"),
+                    "emplacement": contexto.get("emplacement"),
+                },
                 'ale': {
-                            "allgemeine informationen": contexto.get("informacion general"),
-                            "geschichte": contexto.get("historia"),
-                            "eintrittspreis": contexto.get("precio entrada"),
-                            "monat": contexto.get("mes"),
-                            "web": contexto.get("web"),
-                            "standort": contexto.get("ubicacion"),
-                        },
+                    "allgemeine informationen": contexto.get("allgemeine informationen"),
+                    "geschichte": contexto.get("geschichte"),
+                    "eintrittspreis": contexto.get("eintrittspreis"),
+                    "monat": contexto.get("monat"),
+                    "web": contexto.get("web"),
+                    "standort": contexto.get("standort"),
+                },
             },
-            'arq':{
+
+            'arq': {
+                'esp': {
+                    "informacion general": contexto.get("informacion general"),
+                    "historia": contexto.get("historia"),
+                    "precio entrada": contexto.get("precio entrada"),
+                    "horario": contexto.get("horario"),
+                    "parking": contexto.get("parking"),
+                    "ubicacion": contexto.get("ubicacion"),
+                },
+                'ing': {
+                    "general information": contexto.get("general information"),
+                    "history": contexto.get("history"),
+                    "entry price": contexto.get("entry price"),
+                    "schedule": contexto.get("schedule"),
+                    "parking": contexto.get("parking"),
+                    "location": contexto.get("location"),
+                },
+                'fra': {
+                    "informations générales": contexto.get("informations générales"),
+                    "histoire": contexto.get("histoire"),
+                    "prix d'entrée": contexto.get("prix d'entrée"),
+                    "horaire": contexto.get("horaire"),
+                    "parking": contexto.get("parking"),
+                    "emplacement": contexto.get("emplacement"),
+                },
+                'ale': {
+                    "allgemeine informationen": contexto.get("allgemeine informationen"),
+                    "geschichte": contexto.get("geschichte"),
+                    "eintrittspreis": contexto.get("eintrittspreis"),
+                    "fahrplan": contexto.get("fahrplan"),
+                    "parking": contexto.get("parking"),
+                    "standort": contexto.get("standort"),
+                },
+            },
+
+            'natural': {
+                'esp': {
+                    "informacion general": contexto.get("informacion general"),
+                    "origen geologico": contexto.get("origen geologico"),
+                    "restauracion dentro del paraje": contexto.get("restauracion dentro del paraje"),
+                    "oficina de informacion": contexto.get("oficina de informacion"),
+                    "parking": contexto.get("parking"),
+                    "ubicacion": contexto.get("ubicacion"),
+                },
+                'ing': {
+                    "general information": contexto.get("general information"),
+                    "geological origin": contexto.get("geological origin"),
+                    "restoration within the area": contexto.get("restoration within the area"),
+                    "information office": contexto.get("information office"),
+                    "parking": contexto.get("parking"),
+                    "location": contexto.get("location"),
+                },
+                'fra': {
+                    "informations générales": contexto.get("informations générales"),
+                    "origine géologique": contexto.get("origine géologique"),
+                    "restauration dans la zone": contexto.get("restauration dans la zone"),
+                    "bureau d'information": contexto.get("bureau d'information"),
+                    "parking": contexto.get("parking"),
+                    "emplacement": contexto.get("emplacement"),
+                },
+                'ale': {
+                    "allgemeine informationen": contexto.get("allgemeine informationen"),
+                    "geologischer ursprung": contexto.get("geologischer ursprung"),
+                    "restauration im gebiet": contexto.get("restauration im gebiet"),
+                    "informationsbüro": contexto.get("informationsbüro"),
+                    "parking": contexto.get("parking"),
+                    "standort": contexto.get("standort"),
+                },
+            },
+
+            'municipio': {
 
                 'esp': {
-                            "informacion general": contexto.get("informacion general"),
-                            "historia": contexto.get("historia"),
-                            "precio entrada": contexto.get("precio entrada"),
-                            "horario": contexto.get("horario"),
-                            "parking": contexto.get("parking"),
-                            "ubicacion": contexto.get("ubicacion"),
-                        },
+                    "informacion general": contexto.get("informacion general"),
+                    "historia": contexto.get("historia"),
+                    "oferta gastronomica": contexto.get("oferta gastronomica"),
+                    "recomendaciones": contexto.get("recomendaciones"),
+                    "ubicacion": contexto.get("ubicacion"),
+                },
                 'ing': {
-                            "general information": contexto.get("informacion general"),
-                            "history": contexto.get("historia"),
-                            "entry price": contexto.get("precio entrada"),
-                            "schedule": contexto.get("horario"),
-                            "parking": contexto.get("parking"),
-                            "location": contexto.get("ubicacion"),
-                        },
+                    "general information": contexto.get("general information"),
+                    "history": contexto.get("history"),
+                    "gastronomic offer": contexto.get("gastronomic offer"),
+                    "recommendations": contexto.get("recommendations"),
+                    "location": contexto.get("location"),
+                },
                 'fra': {
-                            "informations générales": contexto.get("informacion general"),
-                            "histoire": contexto.get("historia"),
-                            "prix d'entrée": contexto.get("precio entrada"),
-                            "horaire": contexto.get("horario"),
-                            "parking": contexto.get("parking"),
-                            "emplacement": contexto.get("ubicacion"),
-                        },
+                    "informations générales": contexto.get("informations générales"),
+                    "histoire": contexto.get("histoire"),
+                    "offre gastronomique": contexto.get("offre gastronomique"),
+                    "recommandations": contexto.get("recommandations"),
+                    "emplacement": contexto.get("emplacement"),
+                },
                 'ale': {
-                            "allgemeine informationen": contexto.get("informacion general"),
-                            "geschichte": contexto.get("historia"),
-                            "eintrittspreis": contexto.get("precio entrada"),
-                            "fahrplan": contexto.get("horario"),
-                            "parking": contexto.get("parking"),
-                            "standort": contexto.get("ubicacion"),
-                        },
+                    "allgemeine informationen": contexto.get("allgemeine informationen"),
+                    "geschichte": contexto.get("geschichte"),
+                    "gastronomisches angebot": contexto.get("gastronomisches angebot"),
+                    "empfehlungen": contexto.get("empfehlungen"),
+                    "standort": contexto.get("standort"),
+                },
             },
-            'natural' : {
-                'esp': {
-                        "informacion general": contexto.get("informacion general"),
-                        "origen geologico": contexto.get("origen geologico"),
-                        "restauracion dentro del paraje": contexto.get("restauracion dentro del paraje"),
-                        "oficina de informacion": contexto.get("oficina de informacion"),
-                        "parking": contexto.get("parking"),
-                        "ubicacion": contexto.get("ubicacion"),
-                    },
-                'ing': {
-                        "general information": contexto.get("informacion general"),
-                        "geological origin": contexto.get("origen geologico"),
-                        "restoration within the area": contexto.get("restauracion dentro del paraje"),
-                        "information office": contexto.get("oficina de informacion"),
-                        "parking": contexto.get("parking"),
-                        "location": contexto.get("ubicacion"),
-                    },
-                'fra': {
-                        "informations générales": contexto.get("informacion general"),
-                        "origine géologique": contexto.get("origen geologico"),
-                        "restauration dans la zone": contexto.get("restauracion dentro del paraje"),
-                        "bureau d'information": contexto.get("oficina de informacion"),
-                        "parking": contexto.get("parking"),
-                        "emplacement": contexto.get("ubicacion"),
-                    },
-                'ale': {
-                        "allgemeine informationen": contexto.get("informacion general"),
-                        "geologischer ursprung": contexto.get("origen geologico"),
-                        "restauration im gebiet": contexto.get("restauracion dentro del paraje"),
-                        "informationsbüro": contexto.get("oficina de informacion"),
-                        "parking": contexto.get("parking"),
-                        "standort": contexto.get("ubicacion"),
-                    },
-            },
-            'municipio': {
-                'esp': {
-                            "informacion general": contexto.get("informacion general"),
-                            "historia": contexto.get("historia"),
-                            "oferta gastronomica": contexto.get("oferta gastronomica"),
-                            "recomendaciones": contexto.get("recomendaciones"),
-                            "ubicacion": contexto.get("ubicacion"),
-                        },
-                'ing': {
-                            "general information": contexto.get("informacion general"),
-                            "history": contexto.get("historia"),
-                            "gastronomic offer": contexto.get("oferta gastronomica"),
-                            "recommendations": contexto.get("recomendaciones"),
-                            "location": contexto.get("ubicacion"),
-                        },
-                'fra': {
-                            "informations générales": contexto.get("informacion general"),
-                            "histoire": contexto.get("historia"),
-                            "offre gastronomique": contexto.get("oferta gastronomica"),
-                            "recommandations": contexto.get("recomendaciones"),
-                            "emplacement": contexto.get("ubicacion"),
-                        },
-                'ale': {
-                            "allgemeine informationen": contexto.get("informacion general"),
-                            "geschichte": contexto.get("historia"),
-                            "gastronomisches angebot": contexto.get("oferta gastronomica"),
-                            "empfehlungen": contexto.get("recomendaciones"),
-                            "standort": contexto.get("ubicacion"),
-                        },
-            }
         }
         palabras_clave_dict = palabras_clave_dict[categoria][idioma]
 
@@ -977,7 +977,7 @@ async def orquestador_RAG(query_embedding, qdrant_client, redis_client, session_
     
     # ---- Caso 4: Categoria encontrada sin cache ---- --- BOTONES
     if categoria_encontrada and objeto_cacheado is None:
-        return await caso4_categoria_sin_objeto(categoria_encontrada, Elastic_client,index_name_elastic, score)
+        return await caso4_categoria_sin_objeto(categoria_encontrada, Elastic_client,index_name_elastic, score, idioma)
 
     # ---- Caso 3: Validacion de titulos ----- BOTONES
     if titulos_por_consulta:

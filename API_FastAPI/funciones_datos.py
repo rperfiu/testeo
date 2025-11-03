@@ -1079,7 +1079,7 @@ def formateo_objeto_cacheado_ing(objeto_cacheado: dict, categoria: str, idioma: 
     objeto_formateado["general information"] = objeto_cacheado.get("resumen_informativo")
     objeto_formateado["history"] = objeto_cacheado.get("historia")
     objeto_formateado["location"] = objeto_cacheado.get("enlace_maps")
-    objeto_formateado["category"] = categoria
+    objeto_formateado["categoria"] = categoria
 
     # --- Por categoría ---
     if categoria == "pueblo":
@@ -1153,7 +1153,7 @@ def formateo_objeto_cacheado_ing(objeto_cacheado: dict, categoria: str, idioma: 
 
     # --- Generate campos_interes ---
     campos_interes = [k for k, v in objeto_formateado.items() if v not in (None, "", [], {})]
-    campos_interes = [campo for campo in campos_interes if campo not in ['title', 'category']]
+    campos_interes = [campo for campo in campos_interes if campo not in ['title', 'categoria']]
     objeto_formateado["campos_interes"] = campos_interes  # Se mantiene en español para el frontend
 
     return objeto_formateado
@@ -1188,7 +1188,7 @@ def formateo_objeto_cacheado_fra(objeto_cacheado: dict, categoria: str, idioma: 
     objeto_formateado["informations générales"] = objeto_cacheado.get("resumen_informativo")
     objeto_formateado["histoire"] = objeto_cacheado.get("historia")
     objeto_formateado["emplacement"] = objeto_cacheado.get("enlace_maps")
-    objeto_formateado["catégorie"] = categoria
+    objeto_formateado["categoria"] = categoria
 
     # --- Por categoría ---
     if categoria == "pueblo":
@@ -1262,7 +1262,7 @@ def formateo_objeto_cacheado_fra(objeto_cacheado: dict, categoria: str, idioma: 
 
     # --- Générer les "champs d’intérêt" ---
     campos_interes = [k for k, v in objeto_formateado.items() if v not in (None, "", [], {})]
-    campos_interes = [campo for campo in campos_interes if campo not in ['titre', 'catégorie']]
+    campos_interes = [campo for campo in campos_interes if campo not in ['titre', 'categoria']]
     objeto_formateado["campos_interes"] = campos_interes  # Conservée en espagnol pour le frontend
 
     return objeto_formateado
@@ -1297,7 +1297,7 @@ def formateo_objeto_cacheado_ale(objeto_cacheado: dict, categoria: str, idioma: 
     objeto_formateado["allgemeine informationen"] = objeto_cacheado.get("resumen_informativo")
     objeto_formateado["geschichte"] = objeto_cacheado.get("historia")
     objeto_formateado["standort"] = objeto_cacheado.get("enlace_maps")
-    objeto_formateado["kategorie"] = categoria
+    objeto_formateado["categoria"] = categoria
 
     # --- Por categoría ---
     if categoria == "pueblo":
@@ -1371,7 +1371,7 @@ def formateo_objeto_cacheado_ale(objeto_cacheado: dict, categoria: str, idioma: 
 
     # --- Generar campos_interes ---
     campos_interes = [k for k, v in objeto_formateado.items() if v not in (None, "", [], {})]
-    campos_interes = [campo for campo in campos_interes if campo not in ['titel', 'kategorie']]
+    campos_interes = [campo for campo in campos_interes if campo not in ['titel', 'categoria']]
     objeto_formateado["campos_interes"] = campos_interes  # Se mantiene en español para coherencia con el frontend
 
     return objeto_formateado
