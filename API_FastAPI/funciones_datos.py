@@ -75,11 +75,11 @@ def excel_to_geojson(path_excel: str, path_geojson: str):
         # Creacion de la copia para que geojson no se sobreescriba
         geojson_copy = copy.deepcopy(geojson_data)
 
-        pueblos = pd.read_excel(path_excel, sheet_name=f'Pueblos_{idioma}')
-        playas = pd.read_excel(path_excel, sheet_name=f'Playas_{idioma}')
-        eventos = pd.read_excel(path_excel, sheet_name=f'Eventos_{idioma}')
-        arquitectura = pd.read_excel(path_excel, sheet_name=f'Arquitectura_{idioma}')
-        parajes = pd.read_excel(path_excel, sheet_name=f'Paraje Natural_{idioma}')
+        pueblos = pd.read_excel(path_excel, sheet_name=f'Pueblos_{idioma}').replace([np.nan, np.inf, -np.inf], None)
+        playas = pd.read_excel(path_excel, sheet_name=f'Playas_{idioma}').replace([np.nan, np.inf, -np.inf], None)
+        eventos = pd.read_excel(path_excel, sheet_name=f'Eventos_{idioma}').replace([np.nan, np.inf, -np.inf], None)
+        arquitectura = pd.read_excel(path_excel, sheet_name=f'Arquitectura_{idioma}').replace([np.nan, np.inf, -np.inf], None)
+        parajes = pd.read_excel(path_excel, sheet_name=f'Paraje Natural_{idioma}').replace([np.nan, np.inf, -np.inf], None)
 
     
         for element in geojson_copy['features']:
@@ -195,6 +195,7 @@ def excel_to_geojson(path_excel: str, path_geojson: str):
         geojson_data_idiomas[idioma] = geojson_copy
     
     return geojson_data_idiomas
+
 
 def prepare_bulk_qdrant_elastic(geojson: dict, db: str, idioma: str, dense_embedding_model:TextEmbedding=None, index_name: str = 'la_oliva'):
 
