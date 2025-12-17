@@ -21,10 +21,12 @@ services:
       - QDRANT_PORT=6333
       - ELASTICSEARCH_HOST=elasticsearch
       - ELASTICSEARCH_PORT=9200
+      - GOOGLE_APPLICATION_CREDENTIALS=/app/secrets/chatbot_laolivadb.json
     volumes:
       - ./hf_cache:/root/.cache/huggingface # Volumen para el modelo de TextEmbedding
       - ./consultas_data:/app/consultas_data # Volumen para alojar el archivo parquet de las consultas realizadas
       - ./API_FastAPI/datos:/app/datos # Volumen de donde se extraen los datos para la carga en DB
+      - ./secrets/chatbot_laolivadb.json:/app/secrets/chatbot_laolivadb.json:ro # Volumen para las credenciales de Firebase
 
   redis:
     image: redis:latest
